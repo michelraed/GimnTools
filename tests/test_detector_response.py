@@ -163,7 +163,7 @@ def test_doi_uses_raw_bins_and_geometry_captured_from_root(fmt, tmp_path):
     cfg, detector_angles, mapping = setup_geometry(fmt)
     geometry = {}
     sino, events = coincidence_to_lor(path, cfg, detector_angles, get_default_parameters(fmt),
-                                     rsectors=mapping, geometry_out=geometry)
+                                     rsectors=mapping, geometry_out=geometry, return_events=True)
     assert len(events) == 96
     assert sino.sum() == 96
     assert geometry["object_angles_deg"] == list(np.arange(-150.0, 1, 30))
@@ -194,7 +194,7 @@ def test_cli_combined_mode_reports_model_provenance(fmt, tmp_path):
     main = import_module(f"Gimntools.GimnRec.cli.reconstruct_{fmt.lower()}").main
     cfg, detector_angles, mapping = setup_geometry(fmt)
     for name, value in (("config", cfg), ("angles", detector_angles), ("mapping", mapping),
-                        ("calibration", {})):
+                        ("calibration", {"dx_cor_mm": 0.0, "dy_cor_mm": 0.0, "phi_offset_deg": 0.0})):
         (tmp_path / f"{name}.json").write_text(json.dumps(value))
     root = tmp_path / "measurement.root"
     write_root(root, fmt)
@@ -310,8 +310,8 @@ def test_petsys_parallel_batches_preserve_counts_and_event_order(tmp_path):
     cfg, _, mapping = setup_geometry("PETSYS")
     angles = {"left": 0, "right": 180}
     args = (path, cfg, angles, get_default_parameters("PETSYS"))
-    single, single_events = coincidence_to_lor(*args, rsectors=mapping, workers=1)
-    parallel, parallel_events = coincidence_to_lor(*args, rsectors=mapping, workers=4)
+    single, single_events = coincidence_to_lor(*args, rsectors=mapping, workers=1, return_events=True)
+    parallel, parallel_events = coincidence_to_lor(*args, rsectors=mapping, workers=4, return_events=True)
     np.testing.assert_array_equal(single, parallel)
     np.testing.assert_array_equal(single_events, parallel_events)
     np.testing.assert_array_equal(parallel_events["slice"], np.tile([3, 4], repeat))
@@ -355,7 +355,7 @@ def test_aligned_gimnroot_keeps_measured_bins_and_matched_doi(tmp_path, encoder_
                sino_range_mm=26.88, det_z_rotation=encoder_rotation)
     geometry = {}
     args = (path, cfg, angles, get_default_parameters("PETSYS"))
-    sino, events = coincidence_to_lor(*args, rsectors=mapping, geometry_out=geometry)
+    sino, events = coincidence_to_lor(*args, rsectors=mapping, geometry_out=geometry, return_events=True)
     conventional, _ = coincidence_to_lor(*args, rsectors=mapping)
     np.testing.assert_array_equal(sino, conventional)
     np.testing.assert_allclose([geometry["petsys_bin_offsets_mm"][head] for head in ("left", "right")],

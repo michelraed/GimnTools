@@ -118,7 +118,7 @@ def _petsys_chunk(start, *, data, space, rsectors, local_rotation, origin,
     return distance, angle, axial, bins
 
 
-def _collect_lor_chunks(processor, sino, total, workers):
+def _collect_lor_chunks(processor, sino, total, workers, return_events):
     workers = index(workers)
     if workers < 1:
         raise ValueError("workers must be a positive integer")
@@ -129,7 +129,7 @@ def _collect_lor_chunks(processor, sino, total, workers):
         for distance, angle, axial, bins in results:
             # Workers compute geometry. One ordered reduction owns the histogram.
             np.add.at(sino.ravel(), bins, 1)
-            if distance.size:
+            if return_events and distance.size:
                 for key, values in zip(columns, (distance, angle, axial)):
                     columns[key].append(values)
 
@@ -141,12 +141,14 @@ def _collect_lor_chunks(processor, sino, total, workers):
                 collect(executor.map(processor, starts[first:first + workers * 2]))
     else:
         collect(map(processor, starts))
+    if not return_events:
+        return sino, None
     events = pd.DataFrame({key: np.concatenate(parts) if parts else []
                            for key, parts in columns.items()})
     return sino, events
 
 
-def _petsys_sinogram(data, space, config, rsectors, workers):
+def _petsys_sinogram(data, space, config, rsectors, workers, return_events):
     total = len(data["SiPMPosX_1"])
     if workers is None:
         workers = min(2, os.cpu_count() or 1) if total >= 1_000_000 else 1
@@ -160,7 +162,7 @@ def _petsys_sinogram(data, space, config, rsectors, workers):
         energy_range=(config["e_min"], config["e_max"]),
         radial_half=float(config.get("sino_range_mm", config["crystal_size"][1])) / 2,
     )
-    return _collect_lor_chunks(processor, space.sinogram, total, workers)
+    return _collect_lor_chunks(processor, space.sinogram, total, workers, return_events)
 
 
 def _gate_centers(space, cfg, rsectors):
@@ -219,7 +221,7 @@ def _gate_chunk(start, *, data, space, centers, step_deg, slice_axis, radial_hal
     return distance, angle, axial, _lor_bins(distance, angle, axial, space.sinogram.shape, radial_half)
 
 
-def _gate_sinogram(data, space, cfg, rsectors, step_deg, slice_axis, workers):
+def _gate_sinogram(data, space, cfg, rsectors, step_deg, slice_axis, workers, return_events):
     total = len(data["runID"])
     if workers is None:
         workers = min(4, os.cpu_count() or 1)
@@ -228,7 +230,7 @@ def _gate_sinogram(data, space, cfg, rsectors, step_deg, slice_axis, workers):
                         step_deg=step_deg, slice_axis=slice_axis,
                         radial_half=float(cfg.get("sino_range_mm", cfg["crystal_size"][1])) / 2,
                         axial_width=float(cfg["crystal_size"][1]))
-    return _collect_lor_chunks(processor, space.sinogram, total, workers)
+    return _collect_lor_chunks(processor, space.sinogram, total, workers, return_events)
 
 
 def _gate_run_step(config):
@@ -241,7 +243,7 @@ def _gate_run_step(config):
 def coincidence_to_lor(file_name, detector_config, detectors_angles, parameters,
                        matrix=[128,128,128], rsectors={0:"detector-1",1:"detector-2"},
                        first_rotation=None, verbose=False, *, geometry_out=None, workers=None,
-                       infer_rotation_angles=False):
+                       infer_rotation_angles=False, return_events=False):
     """Build the (slice, distance, angle) sinogram from a ROOT file.
 
     Parameters
@@ -252,6 +254,10 @@ def coincidence_to_lor(file_name, detector_config, detectors_angles, parameters,
         One worker processes vectorized batches on the caller thread.
     geometry_out : dict or None
         Receives the geometry, observed PETSYS poses and GATE run IDs.
+    return_events : bool
+        Also return a per-event DataFrame (distance, angle, slice). Off by
+        default: it costs 24 bytes per event and no pipeline uses it, so the
+        second return value is then None.
     infer_rotation_angles : bool
         Size a PETSYS sinogram from the number of distinct recorded poses.
         GATE uses the configured rotation plan to transform each run ID.
@@ -295,7 +301,8 @@ def coincidence_to_lor(file_name, detector_config, detectors_angles, parameters,
             geometry_out["gate_run_ids"] = runs.astype(int).tolist()
             geometry_out["count_kind"] = "runs"
             geometry_out["observed_count"] = len(runs)
-        return _gate_sinogram(c, PETSYS, detector_config, rsectors, astep, slice_axis, workers)
+        return _gate_sinogram(c, PETSYS, detector_config, rsectors, astep, slice_axis, workers,
+                              return_events)
 
     elif detector_config["data_from"] == "PETSYS":
         with up.open(file_name) as root:
@@ -329,8 +336,8 @@ def coincidence_to_lor(file_name, detector_config, detectors_angles, parameters,
             geometry_out.update(check_petsys_lattice(co, detector_config, rsectors))
         ev_n = co['SiPMPosX_1'].shape[0]
         print(f"PETSYS: {ev_n} events — {os.path.basename(file_name)}")
-        sino, df = _petsys_sinogram(co, PETSYS, detector_config, rsectors, workers)
-        print(f"  Sino: {sino.shape}, max={sino.max():.0f}, LORs={len(df)}")
+        sino, df = _petsys_sinogram(co, PETSYS, detector_config, rsectors, workers, return_events)
+        print(f"  Sino: {sino.shape}, max={sino.max():.0f}, binned LORs={sino.sum():.0f}")
         return sino, df
     else:
         print("Unrecognized data_from value."); return None, None
@@ -340,7 +347,7 @@ def resolve_slice_thickness(detector_config, n_slices):
     """Axial spacing (mm) between reconstructed slices.
 
     The slice index of a coincidence is the SUM of the two axial coordinates
-    (``Sinogramer.get_slice_seg`` for segmented crystals,
+    (the summed crystal rows for segmented crystals,
     ``Sinogramer.get_slice_mono`` for monolithic ones). As in any
     direct/cross-plane PET rebinning, the mid-plane of the LOR is HALF that
     sum, so consecutive slices are separated by half a detector element, not
@@ -510,9 +517,3 @@ def save_reconstructions(res_dict, detector_config, n_dist_out=None, output_dir=
 
 # Portuguese aliases kept for backward compatibility with existing scripts.
 salvar_reconstrucoes = save_reconstructions
-
-
-def salvar_reconstrucoes_mhd(res_dict, detector_config, n_dist_out, output_dir):
-    """Backward compatibility: save as MHD (delegates to save_reconstructions)."""
-    return save_reconstructions(res_dict, detector_config, n_dist_out,
-                                output_dir, fmt="mhd")

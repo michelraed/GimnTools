@@ -29,6 +29,7 @@ def _font_picker(app):
 
 
 def test_switch_font_restore_controls_and_remember_dialog_folders(tmp_path, monkeypatch):
+    pytest.importorskip("tkinter")
     from tkinter import filedialog, font
 
     db_path = tmp_path / "prefs.db"

@@ -30,7 +30,7 @@ import numpy as np
 def generate_rsector_angle(n_detectors):
     """Generate equally spaced detectors over [0, 360).
 
-    Exactly reproduces the notebooks' `generateRsectorAngle`:
+    Same layout as the notebooks' former `generateRsectorAngle`:
     detector-(i+1) -> angle i*360/N, and rsectorID i -> detector-(i+1).
 
     Returns
@@ -80,55 +80,6 @@ def get_default_parameters(data_format):
         return list(GATE_DEFAULT_PARAMETERS)
     else:
         raise ValueError(f"unknown data_format: {data_format!r}")
-
-
-# ---------------------------------------------------------------------------
-#  Unified loader (delegates to the package's coincidence_to_lor)
-# ---------------------------------------------------------------------------
-
-def get_coincidence_loader():
-    """
-    Return the package's `coincidence_to_lor` function.
-
-    The function supports both formats via `detector_config['data_from']`
-    (the string "PETSYS" or "GATE"): pass the matching config and the
-    function branches internally.
-    """
-    from Gimntools.GimnRec.utils import coincidence_to_lor
-    return coincidence_to_lor
-
-
-def get_pipeline_functions():
-    """
-    Return a dict with the package functions used by the calibration and
-    reconstruction modules.
-
-    NOTE (GimnToolsV2 fix): the old version imported from a legacy
-    monolithic module `petsys_pipeline_completo`, which no longer exists in
-    this package layout — that made this function fail unconditionally. It
-    now imports directly from the `Gimntools.GimnRec` submodules.
-    """
-    from Gimntools.GimnRec.utils import (
-        coincidence_to_lor, salvar_reconstrucoes_mhd,
-    )
-    from Gimntools.GimnRec.filters import (
-        interpolate_distance, smooth_angular, ramLak,
-    )
-    from Gimntools.GimnRec.reconstructor import siddon_reconstructor
-    from Gimntools.GimnRec.plots import (
-        plot_stages_mm, plot_comparison_mm, plot_profiles_fwhm,
-    )
-    return {
-        'coincidence_to_lor':       coincidence_to_lor,
-        'interpolate_distance':     interpolate_distance,
-        'smooth_angular':           smooth_angular,
-        'siddon_reconstructor':     siddon_reconstructor,
-        'ramLak':                   ramLak,
-        'plot_stages_mm':           plot_stages_mm,
-        'plot_comparison_mm':       plot_comparison_mm,
-        'plot_profiles_fwhm':       plot_profiles_fwhm,
-        'salvar_reconstrucoes_mhd': salvar_reconstrucoes_mhd,
-    }
 
 
 # ---------------------------------------------------------------------------

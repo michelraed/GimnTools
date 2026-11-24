@@ -534,9 +534,25 @@ def save_calibration(params, path):
     print(f"[calibration] saved: {path}")
 
 
+CALIBRATION_KEYS = ("dx_cor_mm", "dy_cor_mm", "phi_offset_deg")
+
+
 def load_calibration(path):
+    """Read a calibration JSON; a missing or misspelled offset is an error,
+    never a silent zero correction."""
     with open(path) as f:
-        return json.load(f)
+        cal = json.load(f)
+    if not isinstance(cal, dict):
+        raise ValueError(f"{path}: calibration JSON must be an object")
+    missing = [k for k in CALIBRATION_KEYS if k not in cal]
+    if missing:
+        raise ValueError(f"{path}: calibration is missing {missing} "
+                         "(write 0.0 explicitly for no correction)")
+    for k in CALIBRATION_KEYS:
+        value = cal[k]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value):
+            raise ValueError(f"{path}: calibration {k} must be a finite number")
+    return cal
 
 
 # ---------------------------------------------------------------------------

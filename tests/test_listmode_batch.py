@@ -62,7 +62,7 @@ def test_gate_listmode_prefers_recorded_angle_with_units_and_sparse_runs(tmp_pat
 
 
 def test_batch_root_export_and_reconstruction_keep_each_files_angles(tmp_path, monkeypatch):
-    import tkinter as tk
+    tk = pytest.importorskip("tkinter")
     from Gimntools.GimnRec.ui.app import ReconUI
 
     monkeypatch.setenv("GIMNTOOLS_DB", str(tmp_path / "desktop.db"))

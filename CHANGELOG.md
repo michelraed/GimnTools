@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking:** `calibration.load_calibration` rejects a file missing `dx_cor_mm`, `dy_cor_mm` or `phi_offset_deg`, or holding a non-finite value. A misspelled key previously meant a silent zero correction. Write `0.0` explicitly for no correction.
+- **Breaking:** `coincidence_to_lor` returns `(sinogram, None)` unless `return_events=True`; the per-event DataFrame cost 24 bytes per event and no pipeline used it.
+- GUI ROI FWHM now uses the shared `quality_metrics.fwhm_by_bins(baseline="zero", parabolic_peak=True)`; `roi_box_mask`/`roi_metrics` moved to `quality_metrics`.
+- `reconstruct_petsys --rays-per-bin` rejects invalid values (as `reconstruct_gate` already did) instead of silently using `auto`.
+- Removed unused `conf.py`, `sinogramer.generateRsectorAngle`, `Sinogramer.get_slice_seg`, `data_loaders.get_coincidence_loader`/`get_pipeline_functions` and `utils.salvar_reconstrucoes_mhd`.
+- Tk GUI tests are skipped when `tkinter` is unavailable.
+
 ## 2.1.0
 
 - Added optional depth-of-interaction modeling and spatially varying PSF for MLEM and OSEM in PETSYS and GATE.

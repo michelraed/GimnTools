@@ -67,6 +67,7 @@ from Gimntools.GimnRec.ui.rendering import plot_canvas, show_image
 from Gimntools.GimnRec.ui.selection import BatchSelection as _BatchSinograms
 from Gimntools.GimnRec.ui.session import DesktopSession, SessionToolbar
 from Gimntools.GimnRec.filters import FBP_WINDOWS, PAD_MODES, resolve_pad_length
+from Gimntools.GimnRec.quality_metrics import roi_metrics
 
 
 PROCESS_AS_OPTIONS = ["GeneralGlobalPosition", "GateGlobalPositions", "CrystalID"]
@@ -263,103 +264,6 @@ def bind_wheel_slices(canvas, handler):
     canvas.mpl_connect("scroll_event", handler)
 
 
-# ===========================================================================
-#  ROIs: masks and NEMA metrics (square / circle / free contour)
-# ===========================================================================
-
-from math import floor, ceil
-from matplotlib.path import Path as _MplPath
-
-
-def calc_nema_fwhm(profile, pixel_size):
-    """FWHM per NEMA NU 4-2008: peak by parabolic fit + linear interpolation
-    of the half-maximum edge crossings. Returns (px, mm)."""
-    profile = np.asarray(profile, dtype=float)
-    if len(profile) < 3:
-        return 0.0, 0.0
-    max_idx = int(np.argmax(profile))
-    if max_idx == 0 or max_idx == len(profile) - 1:
-        true_max = profile[max_idx]
-    else:
-        y1, y2, y3 = profile[max_idx - 1], profile[max_idx], profile[max_idx + 1]
-        c = y2; a = (y1 + y3 - 2 * y2) / 2.0; b = (y3 - y1) / 2.0
-        if a < 0:
-            xp = -b / (2.0 * a); true_max = a * xp * xp + b * xp + c
-        else:
-            true_max = y2
-    hm = true_max / 2.0
-    li = max_idx
-    while li > 0 and profile[li] > hm:
-        li -= 1
-    if profile[li] <= hm < profile[li + 1]:
-        y0, y1v = profile[li], profile[li + 1]
-        x_left = li + (hm - y0) / (y1v - y0) if y1v != y0 else li
-    else:
-        x_left = li
-    ri = max_idx
-    while ri < len(profile) - 1 and profile[ri] > hm:
-        ri += 1
-    if profile[ri] <= hm < profile[ri - 1]:
-        y0, y1v = profile[ri - 1], profile[ri]
-        x_right = (ri - 1) + (hm - y0) / (y1v - y0) if y1v != y0 else ri
-    else:
-        x_right = ri
-    fwhm_px = x_right - x_left
-    return round(fwhm_px, 2), round(fwhm_px * pixel_size, 2)
-
-
-def roi_box_mask(shape, geom, H, W):
-    """Bounding box (clipped to the image) and boolean mask of the ROI.
-    shape: 'square' (x0,y0,size) | 'circle' (cx,cy,r) | 'free' (points)."""
-    if shape == "square":
-        ix0 = int(round(geom["x0"])); iy0 = int(round(geom["y0"]))
-        iw = ih = max(1, int(round(geom["size"])))
-    elif shape == "circle":
-        ix0 = int(round(geom["cx"] - geom["r"])); iy0 = int(round(geom["cy"] - geom["r"]))
-        iw = ih = max(1, int(round(2 * geom["r"])))
-    elif shape == "free":
-        pts = geom["points"]
-        xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
-        ix0 = int(floor(min(xs))); iy0 = int(floor(min(ys)))
-        iw = max(1, int(ceil(max(xs))) - ix0); ih = max(1, int(ceil(max(ys))) - iy0)
-    else:
-        raise ValueError(f"unknown ROI shape: {shape}")
-    xs0 = max(0, ix0); ys0 = max(0, iy0)
-    xe = min(W, ix0 + iw); ye = min(H, iy0 + ih)
-    w = xe - xs0; h = ye - ys0
-    if w <= 0 or h <= 0:
-        return xs0, ys0, 0, 0, None
-    yy, xx = np.mgrid[ys0:ye, xs0:xe]
-    if shape == "square":
-        mask = np.ones((h, w), bool)
-    elif shape == "circle":
-        mask = ((xx - geom["cx"]) ** 2 + (yy - geom["cy"]) ** 2) <= geom["r"] ** 2
-    else:
-        path = _MplPath([(p[0], p[1]) for p in geom["points"]])
-        pts = np.column_stack([xx.ravel() + 0.5, yy.ravel() + 0.5])
-        mask = path.contains_points(pts).reshape(h, w)
-    return xs0, ys0, w, h, mask
-
-
-def roi_metrics(data, shape, geom, sp_v, sp_h):
-    """Statistics + FWHM (X and Y) over the masked ROI region.
-    Generalizes the rectangular case: the 1-D profile sums use only the pixels
-    inside the mask (outside = 0); the statistics use only the inside pixels."""
-    H, W = data.shape
-    x0, y0, w, h, mask = roi_box_mask(shape, geom, H, W)
-    if w <= 0 or h <= 0 or mask is None or not mask.any():
-        return None
-    crop = data[y0:y0 + h, x0:x0 + w].astype(float)
-    vals = crop[mask]
-    masked = np.where(mask, crop, 0.0)
-    fx_px, fx_mm = calc_nema_fwhm(masked.sum(axis=0), sp_h)
-    fy_px, fy_mm = calc_nema_fwhm(masked.sum(axis=1), sp_v)
-    return {
-        "FWHM_X_px": fx_px, "FWHM_X_mm": fx_mm,
-        "FWHM_Y_px": fy_px, "FWHM_Y_mm": fy_mm,
-        "Max": round(float(vals.max()), 2), "Min": round(float(vals.min()), 2),
-        "Mean": round(float(vals.mean()), 2), "Std": round(float(vals.std()), 2),
-    }
 
 
 # ===========================================================================

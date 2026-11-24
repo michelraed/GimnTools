@@ -26,7 +26,10 @@ Acknowledged limitations:
     two fitted peaks, "valley" is the minimum of its central 20%.
 """
 
+from math import floor, ceil
+
 import numpy as np
+from matplotlib.path import Path as _MplPath
 import matplotlib.pyplot as plt
 from scipy.optimize import curve_fit
 
@@ -63,7 +66,7 @@ def image_axes(image_2d, fov_mm):
     return mm
 
 
-def fwhm_by_bins(values, axis_mm, baseline="min"):
+def fwhm_by_bins(values, axis_mm, baseline="min", parabolic_peak=False):
     """FWHM by linear interpolation at the half-maximum crossings.
 
     This is the single FWHM estimator of the package; :mod:`Gimntools.GimnRec.plots`
@@ -90,6 +93,10 @@ def fwhm_by_bins(values, axis_mm, baseline="min"):
         behaviour of ``plots._compute_fwhm``; the two differ by roughly
         ``background/peak`` and must never be mixed inside one table.
 
+    parabolic_peak : bool
+        Take the maximum from a parabola through the peak sample and its two
+        neighbours (NEMA NU 4 practice) instead of the peak sample itself.
+
     Returns
     -------
     (fwhm_mm, (left_mm, right_mm))
@@ -99,10 +106,17 @@ def fwhm_by_bins(values, axis_mm, baseline="min"):
     axis_mm = np.asarray(axis_mm, np.float64)
     if v.size == 0 or not np.isfinite(v).any():
         return float('nan'), (float('nan'), float('nan'))
+    peak = v.max()
+    k = int(np.nanargmax(v))
+    if parabolic_peak and 0 < k < v.size - 1:
+        a = (v[k-1] + v[k+1] - 2.0 * v[k]) / 2.0
+        b = (v[k+1] - v[k-1]) / 2.0
+        if a < 0:
+            peak = v[k] - b * b / (4.0 * a)
     if baseline == "min":
-        hm = (v.max() + v.min()) / 2.0
+        hm = (peak + v.min()) / 2.0
     elif baseline == "zero":
-        hm = v.max() / 2.0
+        hm = peak / 2.0
     else:
         raise ValueError(f"baseline must be 'min' or 'zero', got {baseline!r}")
 
@@ -122,6 +136,71 @@ def fwhm_by_bins(values, axis_mm, baseline="min"):
     else:
         rm = axis_mm[ri]
     return abs(rm - lm), (lm, rm)
+
+
+# ---------------------------------------------------------------------------
+#  ROIs: masks and NEMA metrics (square / circle / free contour)
+# ---------------------------------------------------------------------------
+
+def _nema_fwhm(profile, pixel_mm):
+    """NEMA NU 4 style FWHM (parabolic peak, max/2) as (px, mm)."""
+    axis = np.arange(len(profile)) * float(pixel_mm)
+    fwhm_mm, _ = fwhm_by_bins(profile, axis, baseline="zero", parabolic_peak=True)
+    return round(fwhm_mm / pixel_mm, 2), round(fwhm_mm, 2)
+
+
+def roi_box_mask(shape, geom, H, W):
+    """Bounding box (clipped to the image) and boolean mask of the ROI.
+    shape: 'square' (x0,y0,size) | 'circle' (cx,cy,r) | 'free' (points)."""
+    if shape == "square":
+        ix0 = int(round(geom["x0"])); iy0 = int(round(geom["y0"]))
+        iw = ih = max(1, int(round(geom["size"])))
+    elif shape == "circle":
+        ix0 = int(round(geom["cx"] - geom["r"])); iy0 = int(round(geom["cy"] - geom["r"]))
+        iw = ih = max(1, int(round(2 * geom["r"])))
+    elif shape == "free":
+        pts = geom["points"]
+        xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
+        ix0 = int(floor(min(xs))); iy0 = int(floor(min(ys)))
+        iw = max(1, int(ceil(max(xs))) - ix0); ih = max(1, int(ceil(max(ys))) - iy0)
+    else:
+        raise ValueError(f"unknown ROI shape: {shape}")
+    xs0 = max(0, ix0); ys0 = max(0, iy0)
+    xe = min(W, ix0 + iw); ye = min(H, iy0 + ih)
+    w = xe - xs0; h = ye - ys0
+    if w <= 0 or h <= 0:
+        return xs0, ys0, 0, 0, None
+    yy, xx = np.mgrid[ys0:ye, xs0:xe]
+    if shape == "square":
+        mask = np.ones((h, w), bool)
+    elif shape == "circle":
+        mask = ((xx - geom["cx"]) ** 2 + (yy - geom["cy"]) ** 2) <= geom["r"] ** 2
+    else:
+        path = _MplPath([(p[0], p[1]) for p in geom["points"]])
+        pts = np.column_stack([xx.ravel() + 0.5, yy.ravel() + 0.5])
+        mask = path.contains_points(pts).reshape(h, w)
+    return xs0, ys0, w, h, mask
+
+
+def roi_metrics(data, shape, geom, sp_v, sp_h):
+    """Statistics + FWHM (X and Y) over the masked ROI region.
+    Generalizes the rectangular case: the 1-D profile sums use only the pixels
+    inside the mask (outside = 0); the statistics use only the inside pixels."""
+    H, W = data.shape
+    x0, y0, w, h, mask = roi_box_mask(shape, geom, H, W)
+    if w <= 0 or h <= 0 or mask is None or not mask.any():
+        return None
+    crop = data[y0:y0 + h, x0:x0 + w].astype(float)
+    vals = crop[mask]
+    masked = np.where(mask, crop, 0.0)
+    fx_px, fx_mm = _nema_fwhm(masked.sum(axis=0), sp_h)
+    fy_px, fy_mm = _nema_fwhm(masked.sum(axis=1), sp_v)
+    return {
+        "FWHM_X_px": fx_px, "FWHM_X_mm": fx_mm,
+        "FWHM_Y_px": fy_px, "FWHM_Y_mm": fy_mm,
+        "Max": round(float(vals.max()), 2), "Min": round(float(vals.min()), 2),
+        "Mean": round(float(vals.mean()), 2), "Std": round(float(vals.std()), 2),
+    }
 
 
 # ---------------------------------------------------------------------------

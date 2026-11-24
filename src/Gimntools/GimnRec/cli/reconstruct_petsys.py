@@ -22,6 +22,8 @@ import json
 
 import numpy as np
 
+from Gimntools.GimnRec.cli import rays_per_bin_arg
+
 
 def build_parser():
     p = argparse.ArgumentParser(
@@ -70,7 +72,7 @@ def build_parser():
     p.add_argument("--voxel-mm", type=float, default=None,
                    help="In-plane voxel size (mm). With --n-img it fixes the "
                         "FOV (n-img*voxel-mm, overriding 2*Half_FOV).")
-    p.add_argument("--rays-per-bin", default="auto",
+    p.add_argument("--rays-per-bin", default="auto", type=rays_per_bin_arg,
                    help="Sub-rays per radial bin ('auto' or int; 1 = old "
                         "behaviour).")
     p.add_argument("--backproject-chunks", type=int, default=1,
@@ -164,11 +166,6 @@ def main(argv=None):
     plot_stages_fn = None if args.no_plots else plot_stages_mm
     plot_comp_fn = None if args.no_plots else plot_comparison_mm
 
-    try:
-        rays_per_bin = int(args.rays_per_bin)
-    except (TypeError, ValueError):
-        rays_per_bin = "auto"
-
     res = process_file_v2(
         fname=args.measurement, bgname=args.background,
         cfg=detector_config, det_angles=detectors_angles,
@@ -190,7 +187,7 @@ def main(argv=None):
         rotation_angles_override=args.n_gantry_angles,
         output_prefix=os.path.join(args.output_dir, ""),
         n_img=args.n_img, voxel_mm=args.voxel_mm,
-        rays_per_bin=rays_per_bin,
+        rays_per_bin=args.rays_per_bin,
         backproject_chunks=args.backproject_chunks,
         interpolate_radial=args.interpolate,
         cor_mm=args.cor_mm,

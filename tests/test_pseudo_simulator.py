@@ -195,7 +195,7 @@ def test_export_petsys_preserves_aligned_hits_and_matches_binning(tmp_path):
         np.testing.assert_array_equal(saved["step_index"], [0, 1])
     # Detector local rotation 90°, raw XY -> scanner (37, raw X, -raw Y).
     np.testing.assert_allclose(raw[1], [37., -2.5, 2.4, 515., -37., 1.4, -2.3, 505.], atol=1e-12)
-    _, df = coincidence_to_lor(root, cfg, ANGLES, list(records), rsectors=MAPPING, workers=1)
+    _, df = coincidence_to_lor(root, cfg, ANGLES, list(records), rsectors=MAPPING, workers=1, return_events=True)
     distance, angle = _lor_coordinates(raw[:, :2], raw[:, 4:6])
     np.testing.assert_allclose(df["distance"], distance)
     np.testing.assert_allclose(df["angle"], angle)
@@ -281,7 +281,7 @@ def test_export_gate_preserves_sparse_run_ids_and_converts_mev(tmp_path):
         file.mktree("Coincidences", {key: col.dtype for key, col in data.items()}).extend(data)
     cfg = config("GATE")
     export_root_listmode(root, output, cfg, ANGLES, MAPPING)
-    _, df = coincidence_to_lor(root, cfg, ANGLES, list(data), rsectors=MAPPING, workers=1)
+    _, df = coincidence_to_lor(root, cfg, ANGLES, list(data), rsectors=MAPPING, workers=1, return_events=True)
     with np.load(output) as saved:
         hits = saved["events"]
         np.testing.assert_array_equal(saved["step_index"], [0, 3])
@@ -308,7 +308,7 @@ def test_export_gate_preserves_sparse_run_ids_and_converts_mev(tmp_path):
 
 
 def test_pseudo_tab_uses_current_montage_and_opens_listmode(tmp_path, monkeypatch):
-    import tkinter as tk
+    tk = pytest.importorskip("tkinter")
 
     from Gimntools.GimnRec.ui.app import ReconUI
 

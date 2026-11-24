@@ -333,7 +333,7 @@ def test_gate_nonconsecutive_run_ids_preserve_true_angular_step(monkeypatch):
     monkeypatch.setitem(sys.modules, "uproot", types.SimpleNamespace(open=lambda _: nullcontext(fakefile)))
     detectors = {"detector-1": 0., "detector-2": 180.}
     rsectors = {0: "detector-1", 1: "detector-2"}
-    sino, events = coincidence_to_lor("fake.root", cfg, detectors, list(fake), rsectors=rsectors)
+    sino, events = coincidence_to_lor("fake.root", cfg, detectors, list(fake), rsectors=rsectors, return_events=True)
     axis = cfg["rotate_along"]
     scalar = systemSpace(detectors, axis, cfg, axis)
     hits = []

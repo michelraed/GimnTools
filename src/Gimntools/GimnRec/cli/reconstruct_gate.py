@@ -29,6 +29,8 @@ import json
 
 import numpy as np
 
+from Gimntools.GimnRec.cli import rays_per_bin_arg
+
 
 def build_parser():
     p = argparse.ArgumentParser(
@@ -82,7 +84,7 @@ def build_parser():
                    help="In-plane voxel size (mm). With --n-img it fixes the "
                         "FOV; alone it is combined with 2*Half_FOV to give "
                         "n-img = round(FOV/voxel).")
-    p.add_argument("--rays-per-bin", default="auto",
+    p.add_argument("--rays-per-bin", default="auto", type=rays_per_bin_arg,
                    help="Sub-rays traced per radial bin ('auto' or an int). "
                         "'auto' keeps the sub-ray spacing <= one voxel, "
                         "which is required when the voxel is smaller than "
@@ -243,15 +245,7 @@ def main(argv=None):
                 norm_fbp = smooth_angular(norm_fbp[None],
                                            sigma_bins=args.angular_sigma)[0]
 
-    if args.rays_per_bin == "auto":
-        rays_per_bin = "auto"
-    else:
-        try:
-            rays_per_bin = int(args.rays_per_bin)
-        except (TypeError, ValueError):
-            build_parser().error("--rays-per-bin must be 'auto' or a positive integer")
-        if rays_per_bin < 1 or str(rays_per_bin) != str(args.rays_per_bin):
-            build_parser().error("--rays-per-bin must be 'auto' or a positive integer")
+    rays_per_bin = args.rays_per_bin
     cor_mm = args.cor_mm
     if args.estimate_cor:
         from Gimntools.GimnRec.corrections import estimate_cor_offset

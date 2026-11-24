@@ -2,28 +2,6 @@ import numpy as np
 from numba import njit
 import math
 
-def generateRsectorAngle(detectors):
-    """
-        @brief Generates detector angles and rsector indices for a given number of detectors.
-
-        @param detectors: int
-            The number of detectors to generate angles and rsector indices for.
-
-        @return: tuple (dict, dict)
-            - detector: A dictionary mapping detector names (e.g., "detector-1") to their corresponding angles in degrees.
-            - rsectors: A dictionary mapping detector names to their corresponding rsector indices (starting from 0).
-    """
-    angles= np.linspace(0,360,detectors,endpoint=False)
-    detector={}
-    rsectors={}
-    dName = "detector-"
-    for i,angle in enumerate(angles):
-        name = dName+str(i+1)
-        detector[name]=angle
-        rsectors[name]=i
-    return detector,rsectors
-
-
 @njit
 def convert_crystal_to_xy(crystal_id, n_columns=8, n_rows=8):
     """
@@ -158,18 +136,6 @@ class Sinogramer:
         if idx < 0 or idx >= n_slices:
             return -1
         return idx
-
-    def get_slice_seg(self, pair_pos_axis):
-        """
-        @brief Calculates the slice index for segmented crystal type.
-
-        This function computes a slice index based on the sum of the provided z-values.
-
-        @param pair_z A tuple containing two z-values (float).
-
-        @return The calculated slice index (int).
-        """
-        return pair_pos_axis[0] + pair_pos_axis[1]
 
     def get_pixel_position(self, distance, angle):
         """Map ``(r, phi)`` to the ``(radial_bin, angular_bin)`` sinogram cell.

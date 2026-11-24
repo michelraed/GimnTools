@@ -26,7 +26,7 @@ def test_gate_counts_observed_runs_without_reindexing_the_rotation_plan(tmp_path
     geometry = {}
     sino, events = coincidence_to_lor(
         path, cfg, angles, get_default_parameters("GATE"), rsectors=sectors,
-        geometry_out=geometry, infer_rotation_angles=True)
+        geometry_out=geometry, infer_rotation_angles=True, return_events=True)
     assert sino.shape[-1] == 42
     assert sino.sum() == len(events) == 4
     assert geometry["gate_run_ids"] == [0, 2, 5]
@@ -136,8 +136,8 @@ def test_gate_workers_match_with_multiple_geometry_chunks(tmp_path, mode):
         root.mktree("Coincidences", data)
     arguments = path, cfg, detectors, get_default_parameters("GATE")
     grid = (13, 21, 54)
-    single, single_events = coincidence_to_lor(*arguments, rsectors=sectors, matrix=grid, workers=1)
-    threaded, threaded_events = coincidence_to_lor(*arguments, rsectors=sectors, matrix=grid, workers=3)
+    single, single_events = coincidence_to_lor(*arguments, rsectors=sectors, matrix=grid, workers=1, return_events=True)
+    threaded, threaded_events = coincidence_to_lor(*arguments, rsectors=sectors, matrix=grid, workers=3, return_events=True)
     np.testing.assert_array_equal(single, threaded)
     assert_frame_equal(single_events, threaded_events, check_exact=True)
     assert 0 < threaded.sum() <= n
