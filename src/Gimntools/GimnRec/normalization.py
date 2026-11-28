@@ -58,7 +58,7 @@ Acknowledged approximations (stated for scientific honesty):
 
 import numpy as np
 
-__all__ = ["geometric_norm_sinogram", "apply_norm_to_sinogram"]
+__all__ = ["geometric_norm_sinogram", "apply_norm_to_sinogram", "crystal_pair_coverage"]
 
 
 def _plane_radius(detector_config, doi):
@@ -187,3 +187,60 @@ def apply_norm_to_sinogram(sino, norm, eps_frac=1e-3):
     thr = eps_frac * norm.max()
     safe = np.where(norm > thr, norm, np.inf)
     return sino / safe  # broadcasting covers the 3-D case
+
+
+def crystal_pair_coverage(acquisition, sino_shape, sino_range_mm, face_width_mm=None):
+    """Number of crystal pairs (summed over gantry poses) binned into each sinogram bin.
+
+    A discrete-crystal scanner with few gantry positions reaches only part of
+    the ``(radial, angle)`` grid. Bins that no crystal pair reaches are not
+    *measured zeros*; giving them sensitivity in MLEM/OSEM biases the image
+    (spurious structure and an activity deficit). Used as ``norm_sino`` this
+    map gives those bins zero sensitivity and weights the reachable bins by
+    how many crystal pairs fold into them.
+
+    The pairs are enumerated with the same binning as the measured sinogram
+    (``acquisition`` from ``coincidence_to_lor(..., geometry_out=...)``), so
+    the map has no free parameter. Per-pair efficiencies are NOT modelled:
+    this is an acceptance count, not a measured flood normalization.
+
+    Parameters
+    ----------
+    acquisition : dict
+        Acquisition metadata stored with the sinogram (detector_config,
+        detector_angles, rsectors, object_angles_deg, ...).
+    sino_shape : tuple
+        ``(n_dist, n_ang)`` of the measured sinogram.
+    sino_range_mm : float
+        Radial span of the sinogram (mm).
+    face_width_mm : float, optional
+        Crystal segment face width; defaults to the detector config value.
+
+    Returns
+    -------
+    ndarray, shape ``(n_dist, n_ang)``
+        Pair multiplicity normalised to a maximum of 1; 0 where unmeasured.
+
+    Raises
+    ------
+    ValueError
+        When the acquisition does not describe two opposing segmented heads
+        with discrete poses (the geometry this enumeration supports).
+    """
+    from Gimntools.GimnRec.detector_response import DEFAULT_FACE_WIDTH_MM, _nominal_pairs
+
+    if not acquisition:
+        raise ValueError("Crystal-pair coverage needs the acquisition metadata of a ROOT-built sinogram")
+    cfg = acquisition["detector_config"]
+    face = float(face_width_mm if face_width_mm is not None
+                 else cfg.get("crystal_face_width_mm", DEFAULT_FACE_WIDTH_MM))
+    n_dist, n_ang = map(int, sino_shape)
+    rows, _ = _nominal_pairs(acquisition, (n_dist, n_ang), float(sino_range_mm), face)
+    coverage = np.zeros(n_dist * n_ang, dtype=np.float64)
+    for index, pairs in rows.items():
+        coverage[index] = sum(pair[-1] for pair in pairs)
+    coverage = coverage.reshape(n_dist, n_ang)
+    if coverage.max() <= 0:
+        raise ValueError("No crystal pair reaches the sinogram grid; check the detector setup")
+    return coverage / coverage.max()
+

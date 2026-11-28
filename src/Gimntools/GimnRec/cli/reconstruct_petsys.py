@@ -93,6 +93,9 @@ def build_parser():
     p.add_argument("--fwhm-mm", type=float, default=3.0)
     p.add_argument("--legacy-em", action="store_true",
                    help="Use the old MLEM/OSEM behaviour (for comparison).")
+    p.add_argument("--no-coverage", action="store_true",
+                   help="Treat every sinogram bin as measured in MLEM/OSEM (GimnTools 2.1.0 behaviour). "
+                        "By default bins no crystal pair reaches get zero sensitivity.")
 
     # Output
     p.add_argument("--output-dir", default="./outputs_reconstrucao")
@@ -193,6 +196,7 @@ def main(argv=None):
         cor_mm=args.cor_mm,
         background_scale=args.background_scale, methods=methods,
         detector_response=detector_response,
+        model_coverage=not args.no_coverage,
     )
 
     if args.save_format != "none":

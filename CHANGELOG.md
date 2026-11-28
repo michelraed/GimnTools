@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Reconstruction accuracy (numerical results change; see `legacy`/opt-out flags)
+
+These changes follow an audit with measured PETSYS point-source sinograms
+(15 radial × 180 angle bins from 12 gantry positions) and synthetic phantoms.
+
+- **Fixed:** OSEM could return an all-zero image. Subset sensitivities were floored at `1e-9`, which defeated the `sens > 0` guard: a subset whose angle columns are all unmeasured multiplied every pixel by `0/1e-9`. On the PETSYS files above, 5 and 10 subsets (the `process_file_v2`/CLI default is 5) produced empty images. The floor now applies only with `legacy=True`; pixels no subset sees stay at 0; and OSEM raises a `ValueError` instead of erasing the image when a subset has counts nowhere but nonzero modelled sensitivity.
+- **New:** `normalization.crystal_pair_coverage` counts the crystal pairs (over gantry poses) that bin into each sinogram bin, with the same binning as the measured data. Only 589 of 2700 bins are reachable in the PETSYS acquisition above. MLEM/OSEM in `process_file_v2` (`model_coverage=True`; `reconstruct_petsys --no-coverage` opts out) and in the desktop (**Treat bins no crystal pair reaches as unmeasured**, on by default) now use it as `norm_sino`, so unreached bins are unmeasured rather than zero counts. On the centred-source file this lowered the per-bin deviance from 928 to 9 and removed a false secondary peak (44 % of maximum); the remaining single peak is wider in x (FWHM 4.9 mm against 1.3 mm for the split peak, MLEM 50 iterations, 0.5 mm voxels), and the true resolution of this acquisition has not been independently measured. It is an acceptance count, not a measured flood: per-pair efficiencies are not modelled.
+- **Changed:** `filters.make_psf_kernel` uses the discrete Gaussian `exp(-t) I_n(t)`, whose variance equals the requested one at any width. The point-sampled kernel (`legacy=True`) gave an effective 0.81 mm for a requested 1.5 mm FWHM on 1.79 mm bins; widths of several bins are unchanged.
+- **Desktop default grid:** new grid mode **sampled field** (FOV = sinogram radial span, voxel 0.5 mm) is the default. With the acquisition FOV (70 mm) and a 26.9 mm radial span, EM placed spurious maxima in image corners that only a few angles see; the former default `sinogram` mode gave 4.7 mm voxels that snapped source positions to the grid. The desktop log now warns when the FOV exceeds the sampled span, when the voxel is coarser than the radial bin, and when FBP is used on a sinogram with unmeasured bins.
+- **Known limitations found by the audit (not changed here):** PETSYS radial bin centres (1.792 mm) do not coincide with the 1.68 mm LOR lattice of a 3.36 mm-pitch head, so line positions carry up to 0.78 mm binning error (about 7 % radial magnification in a synthetic test); the conventional and DOI-aware models disagree by about 2 mm on source position because they treat the stored PETSYS bin offsets differently; a constant `cor_mm` cannot represent a head-frame offset in a sinogram folded into [0°, 180°); FBP assumes uniform angular sampling and is unsuitable for these sparse sinograms. Each needs a design decision and independent validation with sources at known absolute positions.
+
+### Desktop
+
+- **New PySide6 desktop** (`gimntools_ui`, alias `gimntools_qt`; install `GimnTools[qt]`). Native Qt widgets with a workflow sidebar, light, dark and follow-system themes whose colours are applied consistently to widgets, popups, icons and Matplotlib figures (text contrast checked in tests), line icons drawn for the application, selectable interface font, a status bar with a busy indicator and a collapsible log. Scientific code paths of every page are unchanged; panel state is shared through the toolkit-free `ui/workspace.py`.
+- **Deprecated:** the Tk desktop, now `gimntools_tk`. It is frozen and will be removed in 3.0. **Removed:** the VTK-over-Tk launcher (`ui/qt_app.py`); the `qt` extra no longer installs `vtk`.
+- `ui/session.py` no longer imports `tkinter` at module load.
+
+### Earlier unreleased changes
+
 - **Breaking:** `calibration.load_calibration` rejects a file missing `dx_cor_mm`, `dy_cor_mm` or `phi_offset_deg`, or holding a non-finite value. A misspelled key previously meant a silent zero correction. Write `0.0` explicitly for no correction.
 - **Breaking:** `coincidence_to_lor` returns `(sinogram, None)` unless `return_events=True`; the per-event DataFrame cost 24 bytes per event and no pipeline used it.
 - GUI ROI FWHM now uses the shared `quality_metrics.fwhm_by_bins(baseline="zero", parabolic_peak=True)`; `roi_box_mask`/`roi_metrics` moved to `quality_metrics`.

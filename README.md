@@ -7,7 +7,7 @@ GimnTools is an open-source Python toolkit for creating sinograms from
 coincidence events and reconstructing **slice-wise 2-D PET images** from
 rotating-detector PET acquisitions. It supports experimental **PETSYS** data
 and **GATE** Monte Carlo simulation ROOT files, with a Python API, terminal
-commands and a Tkinter interface.
+commands and a PySide6 (Qt) desktop interface.
 
 > **Scientific status:** Research software. The included numerical and GUI
 > regression tests do not prove scanner-specific accuracy, quantitative
@@ -44,15 +44,15 @@ compiler is usually unnecessary when compatible prebuilt dependency wheels
 exist. Initial calls to Numba-accelerated reconstruction can take longer
 because kernels are JIT compiled.
 
-For the GUI, Tkinter must also be present on the host system. On Ubuntu/Debian:
+The desktop interface needs the optional Qt dependency:
 
 ```bash
-sudo apt update
-sudo apt install python3-tk
+python -m pip install 'GimnTools[qt]'
 ```
 
-On Windows and macOS, Tkinter is typically bundled with standard CPython
-installers. On headless Linux servers use the CLI; do not run the GUI.
+On headless Linux servers use the CLI. Minimal Linux images may also need the
+system libraries Qt loads at start-up (for example `libegl1` and
+`libxkbcommon-x11-0` on Debian/Ubuntu).
 
 ## Install
 
@@ -98,7 +98,7 @@ Confirm that the package and scripts are installed:
 python -c "from Gimntools.GimnRec import __version__; print(__version__)"
 reconstruct_gate --help
 reconstruct_petsys --help
-gimntools_ui   # optional: requires a graphical desktop and Tkinter
+gimntools_ui   # optional: requires a graphical desktop and GimnTools[qt]
 ```
 
 > Distribution/project name: `GimnTools`. **Python import is case-sensitive:**
@@ -236,44 +236,47 @@ gimntools_ui
 
 Optional MLEM/OSEM detector response models include DOI and spatially varying PSF, independently or combined. See the [detector response guide](docs/detector_response_geometry.md) for acquisition requirements and the GATE LUT format.
 
-Run `gimntools_ui` for the desktop interface. To render its images
-with VTK/PySide6, install `python -m pip install -e '.[qt]'` from a source
-checkout and run `gimntools_qt`. Both commands open the same Tk workspace
-with the same controls for acquisition, calibration, reconstruction, NEMA,
-profiles and LUT generation. Both read and write the same SQLite database.
-Set `GIMNTOOLS_DB` to the path of an existing database to share it across
-different installations.
-In the VTK launcher, switch between **Light** and **Dark** in the header.
-In either launcher, use **UI font** to choose an installed font or return
-to **Automatic**. The database remembers these preferences, the last tab,
-acquisition and reconstruction settings, and the last folder for each
-type of import or export.
+Run `gimntools_ui` (or its alias `gimntools_qt`) for the PySide6 desktop.
+Pages are grouped in the sidebar in workflow order: acquisition (GATE,
+PETSYS), sinogram, reconstruction (sinogram, list mode, convergence,
+iterations), analysis (NEMA resolution, figure composer), DICOM export and
+tools (pseudo-simulator, saved profiles). Use the appearance button at the
+top right to follow the system theme or choose **Light** or **Dark**, and to
+pick the interface font. The log can be hidden with **Ctrl+L**.
+The desktop stores its preferences, last page, acquisition and
+reconstruction settings, and the last folder for each type of import or
+export in the SQLite database. Set `GIMNTOOLS_DB` to the path of an existing
+database to share it across installations.
 
-GUI tabs support GATE and PETSYS input, sinogram visualization, EM/FBP
+> **Deprecated:** the Tk interface (`gimntools_tk`, module
+> `Gimntools.GimnRec.ui.app`) is frozen, receives no fixes and will be
+> removed in GimnTools 3.0. The former VTK-over-Tk launcher has been removed.
+
+Desktop pages support GATE and PETSYS input, sinogram visualization, EM/FBP
 reconstruction, orthogonal display, profile analysis and FWHM analysis.
 Loading or acquisition changes should be checked before exporting results.
-The **DICOM** tab exports the selected reconstruction as one PET DICOM
+The **DICOM series** page exports the selected reconstruction as one PET DICOM
 series. Enter a study name and choose an equipment name, which defaults
 to `GIMN_PET`. The series stores the volume spacing and orientation, and
 uses a common linear rescale for unitless reconstructed intensities.
 
-Use **Build multiple ROOTs…** within the corresponding acquisition tab
+Use **Build multiple ROOTs…** on the corresponding acquisition page
 to build several sinograms in one batch. PETSYS reads the distinct positions
 from `angleGantry_1`. GATE counts the recorded `runID`s and retains the
 configured step to map those IDs into angles. Names include `_rotang_<n>`.
-Use **Threads (0 = auto)** in the GATE tab to control sinogram workers.
+Use **Threads** (0 = automatic) on the GATE page to control sinogram workers.
 Automatic mode uses up to four threads for geometry batches. The GATE
 CLI exposes the same control as `--sino-threads`.
-In the **Sinogram** tab, use **Save sinograms…** to export one or more
-portable NPZ files and **Load sinograms…** to open them. The archives carry
+On the **Sinogram** page, use **Save…** to export one or more
+portable NPZ files and **Load…** to open them. The archives carry
 counts, acquisition metadata and calibration, so they can be reconstructed
-without the ROOTs. **Reconstruct batch…** applies the selected image grid
+without the ROOTs. On the **Reconstruct** page, **Batch…** applies the selected image grid
 and method to the selection in sequence, preserving each sinogram's detector
 setup and COR.
 
 ### 3D list mode and convergence
 
-In **Reconstruction → List mode**, select an NPZ with an `events` matrix
+On the **List mode** page, select an NPZ with an `events` matrix
 of shape `(N, 8)` or eight one-dimensional arrays named
 `x1, y1, z1, E1, x2, y2, z2, E2`. Positions are in mm and energies are
 in keV. Use a single common XYZ object frame. For endpoints still in the
@@ -396,7 +399,7 @@ modeled by the list-mode crystal projector.
 
 ### Convergence
 
-**Reconstruction → Convergence** runs selected EM checkpoints for a
+The **Convergence** page runs selected EM checkpoints for a
 sinogram or the current list-mode NPZ. The matrix and voxel size can be
 set directly in this tab. Leave them blank to use the existing grid.
 Select iterations and subsets, then compare percent contrast, background
@@ -439,7 +442,7 @@ GUI model's **Min sensitivity** defaults to 0.5% of peak modeled
 sensitivity in `auto`, limiting unstable updates in weakly covered voxels.
 The explicit value `0` keeps all voxels in the model support.
 
-Tkinter needs an available graphical display. First Numba compilation can be
+The desktop needs an available graphical display. First Numba compilation can be
 slow. In case of GUI problems, first reproduce the computation with the CLI.
 
 ## Outputs and data provenance
@@ -473,11 +476,14 @@ python -m pip install -e '.[dev]'
 python -m pytest tests/ -q
 ```
 
-For GUI tests on a Linux CI server, install Xvfb and run:
+Desktop tests run headless with Qt's offscreen platform (install
+`GimnTools[qt]`; they are skipped without PySide6):
 
 ```bash
-xvfb-run -a python -m pytest tests/ -q
+QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q
 ```
+
+Tests of the deprecated Tk interface are skipped when `tkinter` is missing.
 
 The prior repaired codebase reported **183 passing automated tests** using a
 virtual graphical display. That is a historical regression result and not

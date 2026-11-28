@@ -116,7 +116,8 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
                      n_img=None, voxel_mm=None, rays_per_bin="auto",
                      backproject_chunks=1, interpolate_radial=False,
                      cor_mm=0.0, background_scale=1.0,
-                     methods=("osem", "mlem", "fbp"), *, detector_response=None):
+                     methods=("osem", "mlem", "fbp"), *, detector_response=None,
+                     model_coverage=True):
     """
     Refined reconstruction pipeline.
 
@@ -172,6 +173,11 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
         together, but if the calibration already contains a non-zero
         (dx, dy) check that you are not correcting the same misalignment
         twice.
+    model_coverage : bool
+        Default True. MLEM/OSEM use ``normalization.crystal_pair_coverage``
+        as ``norm_sino`` so bins that no crystal pair reaches are treated as
+        unmeasured. False reproduces the 2.1.0 behaviour (every bin
+        treated as a measured count, unmeasured bins as zeros).
     """
     name = os.path.basename(fname).replace(".root", "")
     fov_mm = 2.0 * cfg["Half_FOV"]
@@ -197,7 +203,8 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
     if not methods or any(m not in ("osem", "mlem", "fbp") for m in methods):
         raise ValueError("methods must be a nonempty selection of osem,mlem,fbp")
     acquisition = {}
-    geometry_kw = {"geometry_out": acquisition} if detector_response is not None else {}
+    geometry_kw = ({"geometry_out": acquisition}
+                   if detector_response is not None or model_coverage else {})
     if detector_response is not None and (use_psf or set(methods) == {"fbp"}):
         raise ValueError("DOI/SV-PSF requires MLEM/OSEM and its own response model")
     sino_src, _ = coincidence_to_lor_fn(fname, cfg_local, det_angles,
@@ -279,6 +286,18 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
         em_rec = siddon_reconstructor_cls(sino_src, **grid_kw)
         response = DetectorResponse(em_rec, angles, detector_response, acquisition)
     em_options = {"response": response} if response is not None else {}
+    coverage = None
+    if model_coverage and response is None and any(m in methods for m in ("osem", "mlem")):
+        # Unreached (radial, angle) bins are unmeasured, not zero counts.
+        from Gimntools.GimnRec.normalization import crystal_pair_coverage
+        try:
+            coverage = crystal_pair_coverage(acquisition, sino_src.shape[1:], sino_range_mm)
+        except (KeyError, TypeError, ValueError) as exc:
+            print(f"  [WARN] crystal-pair coverage unavailable ({exc}); "
+                  "EM treats every bin as measured")
+        else:
+            print(f"  Crystal-pair coverage: {np.count_nonzero(coverage)} of {coverage.size} "
+                  "bins measured; the others get zero sensitivity in EM")
     outputs = {}
     geometry = None
     for method in methods:
@@ -289,13 +308,13 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
             rec = em_rec or siddon_reconstructor_cls(sino_src, **grid_kw)
             out = rec.osem(angles, iterations=recon_iters,
                            subsets_n=recon_subsets, psf_kernel=psf_k,
-                           background_sino=background, norm_sino=None,
+                           background_sino=background, norm_sino=coverage,
                            regularization_every=gauss_every,
                            regularization_sigma=gauss_sigma, **em_options)
         else:
             rec = em_rec or siddon_reconstructor_cls(sino_src, **grid_kw)
             out = rec.mlem(angles, iterations=mlem_iters, psf_kernel=psf_k,
-                           background_sino=background, norm_sino=None,
+                           background_sino=background, norm_sino=coverage,
                            regularization_every=gauss_every,
                            regularization_sigma=gauss_sigma, **em_options)
         outputs[method] = out

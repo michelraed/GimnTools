@@ -1,5 +1,6 @@
 """
-Gimntools.GimnRec.ui.app — graphical interface (Tkinter) for PET reconstruction.
+Gimntools.GimnRec.ui.app — DEPRECATED Tkinter interface (use the PySide6 desktop
+in ``Gimntools.GimnRec.ui.qt``; this module is frozen and will be removed in 3.0).
 
 Tab layout (a single tab bar):
   - "GATE"           : everything for GATE — create/load the detector_config IN
@@ -4048,6 +4049,9 @@ class ReconUI(tk.Tk):
 
 
 def main(*, image_renderer=None, themed=False):
+    """Deprecated Tk desktop; use ``gimntools_ui`` (PySide6). Removed in 3.0."""
+    import warnings
+    warnings.warn("The Tk desktop is deprecated; use gimntools_ui (PySide6).", DeprecationWarning, stacklevel=2)
     ReconUI(image_renderer=image_renderer, themed=themed).mainloop()
 
 

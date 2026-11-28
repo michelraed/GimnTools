@@ -885,12 +885,20 @@ class siddon_reconstructor:
         sens_sub = []
         for (_, backward), nsub in zip(subset_operators, norm_subs):
             sensitivity = backward(nsub)
-            if response is None:
+            if response is None and legacy:
+                # Up to 2.1.0 this floor also applied outside legacy mode. It
+                # defeated the `where=sens_sub > 0` guard below: a subset whose
+                # bins are all unmeasured (norm 0) then multiplied the image
+                # by 0/1e-9 = 0 and erased it.
                 sensitivity[sensitivity < 1e-9] = 1e-9
             sens_sub.append(sensitivity)
+        total_sensitivity = np.sum(sens_sub, axis=0)
         support = None
         if sensitivity_floor or response is not None:
-            support = self._em_support(np.sum(sens_sub, axis=0), sensitivity_floor)
+            support = self._em_support(total_sensitivity, sensitivity_floor)
+        elif not legacy:
+            # Pixels no subset sees stay at 0 (MLEM gives them 0 as well).
+            support = total_sensitivity > 0
 
         for z in range(self.n_slices):
             sino_z = self.sinogram[z]
@@ -899,6 +907,14 @@ class siddon_reconstructor:
             x = np.ones((N, N), dtype=np.float64)
             if support is not None:
                 x[~support] = 0
+            if not legacy and sino_z.sum() > 0:
+                for i, (sub, bg) in enumerate(zip(sino_subs, bg_subs)):
+                    if sub.sum() == 0 and bg.sum() == 0 and sens_sub[i].max() > 0:
+                        raise ValueError(
+                            f"OSEM subset {i + 1}/{len(subset_idx)} has no counts in slice {z} but nonzero "
+                            "modelled sensitivity, so its update would set the image to zero. The bins of "
+                            "this subset are probably unmeasured: pass a norm that is 0 there (for "
+                            "example crystal_pair_coverage) or choose another number of subsets.")
             for it in range(iterations):
                 for i, (forward, backward) in enumerate(subset_operators):
                     sub_sino = sino_subs[i]

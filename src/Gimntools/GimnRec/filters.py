@@ -313,10 +313,30 @@ def apply_filter_to_sinogram(ftype, sino, pad_factor=2, pad_mode="pow2"):
 
 def fwhm_to_sigma(fwhm): return fwhm/2.3548200450309493
 
-def make_psf_kernel(fwhm_mm, pixel_mm, n_sig=4.0):
-    s=fwhm_to_sigma(fwhm_mm)/pixel_mm; h=max(1,int(ceil(n_sig*s)))
-    x=np.arange(-h,h+1,dtype=np.float64); k=np.exp(-0.5*(x/s)**2); k/=k.sum()
-    return k
+def make_psf_kernel(fwhm_mm, pixel_mm, n_sig=4.0, legacy=False):
+    """Symmetric 1-D radial blur kernel with the requested FWHM (in bins).
+
+    Uses the discrete Gaussian ``exp(-t) I_n(t)`` with ``t = sigma**2``
+    (Lindeberg, 1990), whose variance equals ``sigma**2`` exactly for any
+    width. Point-sampling a Gaussian (``legacy=True``, the behaviour of 2.1.0
+    and earlier) under-represents widths below about one bin: a 1.5 mm FWHM on
+    1.79 mm bins gave an effective 0.81 mm. For widths of several bins both
+    kernels agree.
+    """
+    s = fwhm_to_sigma(fwhm_mm) / pixel_mm
+    if not np.isfinite(s) or s < 0:
+        raise ValueError("PSF FWHM and pixel size must be finite and nonnegative")
+    if legacy:
+        h = max(1, int(ceil(n_sig * s)))
+    else:   # wider support so truncation keeps the variance within 1e-4
+        h = max(1, int(ceil(max(n_sig, 7.0) * max(s, 0.5))))
+    x = np.arange(-h, h + 1, dtype=np.float64)
+    if legacy or s == 0:
+        k = np.exp(-0.5 * (x / s) ** 2) if s > 0 else (x == 0).astype(np.float64)
+    else:
+        from scipy.special import ive
+        k = ive(np.abs(x), s * s)   # exp(-t) I_n(t)
+    return k / k.sum()
 
 def convolve_sino_1d(sino2d, kernel, adjoint=False):
     """Convolve every angular column (axis=0 = distances) with a 1-D kernel.

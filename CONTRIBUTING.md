@@ -13,10 +13,10 @@ improve correctness, documentation, and test coverage are especially welcome.
    pip install -e ".[dev]"
    ```
 
-3. On Linux, the GUI additionally requires the system Tk package:
+3. For the desktop interface install the Qt extra:
 
    ```bash
-   sudo apt install python3-tk   # Debian/Ubuntu
+   pip install -e ".[dev,qt]"
    ```
 
 ## Ground rules
