@@ -75,7 +75,7 @@ class IterationPanel(QWidget):
         layout.setSpacing(6)
 
         self.result_combo = self._combo(self.result, self._result_changed)
-        self.result_combo.setMinimumContentsLength(24)
+        self.result_combo.setMinimumContentsLength(14)
         mode_combo = self._combo(self.mode, self._result_changed, self.MODES)
         layout.addWidget(row(labeled("Result", self.result_combo), labeled("Show", mode_combo), None,
                              button("Save figure…", self._save, icon_name="save")))

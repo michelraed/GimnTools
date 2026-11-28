@@ -466,14 +466,15 @@ class ConvergencePanel(QWidget):
         right = QVBoxLayout()
         layout.addLayout(right, 1)
         self.history_combo = choice_box(self.history)
-        self.history_combo.setMinimumContentsLength(24)
+        self.history_combo.setMinimumContentsLength(14)
         self.history_combo.activated.connect(lambda _i: self._select_single_result())
         right.addWidget(row(QLabel("Result"), self.history_combo, stretch_last=True))
         right.addWidget(row(button("Iterations && ROIs", self._open_history, icon_name="layers",
                                    tooltip="Browse the recorded iterations and source ROIs of this result"),
-                            button("Compare results…", self._compare_results, icon_name="stack"), None,
-                            button("Save CSV…", self._save_csv, icon_name="export"),
-                            button("Save figure…", self._save_figure, icon_name="save")))
+                            button("Compare…", self._compare_results, icon_name="stack",
+                                   tooltip="Compare results"), None,
+                            button("CSV…", self._save_csv, icon_name="export", tooltip="Save CSV"),
+                            button("Figure…", self._save_figure, icon_name="save", tooltip="Save figure")))
         self.plot = PlotView((7, 5), toolbar=False)
         self.figure = self.plot.figure
         self.canvas = self.plot.canvas

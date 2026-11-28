@@ -408,8 +408,8 @@ class ReconstructionPanel(QWidget):
         fmt.addItems(["mhd", "nrrd"])
         bind(fmt, self.var_fmt)
         out.add(row(button("Add MHD…", self._add_mhd, icon_name="plus"),
-                    button("Remove", self._remove, icon_name="trash"), None, fmt,
-                    button("Save volume…", self._save, icon_name="save")))
+                    button("Remove", self._remove, icon_name="trash"), None))
+        out.add(row(None, fmt, button("Save volume…", self._save, icon_name="save")))
 
         view = QWidget()
         vlayout = QVBoxLayout(view)

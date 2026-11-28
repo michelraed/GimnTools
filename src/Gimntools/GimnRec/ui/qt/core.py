@@ -16,7 +16,7 @@ from matplotlib.figure import Figure
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-    QDoubleSpinBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
+    QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
     QLineEdit, QListWidget, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox,
     QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
@@ -296,7 +296,8 @@ class ScrollColumn(QScrollArea):
     def __init__(self, max_width=None, parent=None):
         super().__init__(parent)
         self.setWidgetResizable(True)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # A column narrower than its content scrolls instead of hiding controls under the next pane.
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.body = QWidget()
         self.body.setObjectName("page")
         self.layout_ = QVBoxLayout(self.body)
@@ -306,11 +307,18 @@ class ScrollColumn(QScrollArea):
         self.setWidget(self.body)
         if max_width:
             self.setMaximumWidth(max_width)
-            self.setMinimumWidth(min(max_width, 320))
 
     def add(self, widget):
         self.layout_.insertWidget(self.layout_.count() - 1, widget)
         return widget
+
+    def minimumSizeHint(self):
+        # QScrollArea reports a tiny minimum, so splitters squeezed the column under its neighbour.
+        hint = super().minimumSizeHint()
+        want = (self.body.minimumSizeHint().width() + self.verticalScrollBar().sizeHint().width()
+                + 2 * self.frameWidth())
+        hint.setWidth(min(want, self.maximumWidth()))
+        return hint
 
 
 # ---------------------------------------------------------------------------
@@ -658,8 +666,8 @@ class ImageControls(QGroupBox):
         self.mode = Var(default_mode)
         self.vmin = Var("")
         self.vmax = Var("")
-        layout = QHBoxLayout(self)
-        layout.setSpacing(8)
+        layout = QGridLayout(self)   # two rows so narrow screens do not force the window wider
+        layout.setHorizontalSpacing(8)
         cmap = bind(QComboBox(), self.cmap)
         cmap.addItems(ALL_CMAPS)
         cmap.setCurrentText(self.cmap.get())
@@ -675,13 +683,15 @@ class ImageControls(QGroupBox):
             edit.setMaximumWidth(90)
             edit.setAccessibleName(f"Display {name.lower()}")
             edit.returnPressed.connect(self._manual)
-        for text, widget in (("Colormap", cmap), ("Range", mode), ("Min", lo), ("Max", hi)):
+        cmap.setMinimumContentsLength(8)
+        cmap.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        for i, (text, widget) in enumerate((("Colormap", cmap), ("Range", mode), ("Min", lo), ("Max", hi))):
             label = QLabel(text)
             label.setBuddy(widget)
-            layout.addWidget(label)
-            layout.addWidget(widget)
-        layout.addWidget(button("Apply", self._manual))
-        layout.addStretch(1)
+            layout.addWidget(label, i // 2, (i % 2) * 2)
+            layout.addWidget(widget, i // 2, (i % 2) * 2 + 1)
+        layout.addWidget(button("Apply", self._manual), 1, 4)
+        layout.setColumnStretch(5, 1)
         self.cmap.trace_add("write", lambda: self.on_change())
         self.mode.trace_add("write", lambda: self.on_change())
 

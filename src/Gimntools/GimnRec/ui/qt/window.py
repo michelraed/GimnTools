@@ -104,8 +104,10 @@ class MainWindow(QMainWindow, Workspace):
         hl.addWidget(self.theme_button)
         outer.addWidget(header)
 
-        body = QSplitter(Qt.Orientation.Horizontal)
-        body.setHandleWidth(1)
+        body = QWidget()   # the sidebar has a fixed width, so no splitter (it left an empty strip)
+        body_layout = QHBoxLayout(body)
+        body_layout.setContentsMargins(0, 0, 0, 0)
+        body_layout.setSpacing(0)
         self.sidebar = QListWidget()
         self.sidebar.setObjectName("sidebar")
         self.sidebar.setIconSize(QSize(18, 18))
@@ -133,9 +135,8 @@ class MainWindow(QMainWindow, Workspace):
         vertical.setStretchFactor(0, 1)
         vertical.setSizes([700, 130])
         self.vertical = vertical
-        body.addWidget(self.sidebar)
-        body.addWidget(vertical)
-        body.setStretchFactor(1, 1)
+        body_layout.addWidget(self.sidebar)
+        body_layout.addWidget(vertical, 1)
         outer.addWidget(body, 1)
 
         status = QStatusBar()

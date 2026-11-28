@@ -214,8 +214,7 @@ class NemaPanel(QWidget):
         f = self.fields
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        left = ScrollColumn(max_width=400)
-        left.setMinimumWidth(400)
+        left = ScrollColumn(max_width=380)
         layout.addWidget(left)
 
         images = left.add(Section("Images"))
@@ -223,7 +222,8 @@ class NemaPanel(QWidget):
         self.img_tree.setSelectionMode(Table.SelectionMode.SingleSelection)
         self.img_tree.selection_changed.connect(self._on_image_select)
         images.add(hbox(button("Add MHD…", self._add_mhd, icon_name="plus"),
-                        button("Import reconstructions", self._import_recons, icon_name="import"),
+                        button("Import", self._import_recons, icon_name="import",
+                               tooltip="Import the reconstructions of this session"),
                         button("", self._remove_image, icon_name="trash", flat=True,
                                tooltip="Remove the selected image"), None))
 
@@ -267,17 +267,17 @@ class NemaPanel(QWidget):
         self.stats_text.setAccessibleName("Pending ROI statistics")
         pending.add(self.stats_text)
         pending.add(hbox(button("Add to table", self._commit_pending, icon_name="plus", primary=True),
-                         button("Copy selected ROI", self.copy_roi, icon_name="stack"), None))
+                         button("Copy ROI", self.copy_roi, icon_name="stack", tooltip="Copy the selected ROI"), None))
         rl.addWidget(pending, 3)
         table = Section("ROIs of the current image")
         self.tree = table.add(Table(("ID", "Shape", "FWHM X (mm)", "FWHM Y (mm)", "Max", "Mean", "Std"),
                                     (30, 56, 104, 104, 50, 50, 50), height=4))
         self.tree.setSelectionMode(Table.SelectionMode.SingleSelection)
-        table.add(hbox(button("Remove selected ROI", self.remove_roi, icon_name="trash"),
-                       button("Export Excel…", self.save_excel, icon_name="export",
-                              tooltip="One sheet per image"),
-                       button("Export CSV…", self.save_csv, icon_name="export",
-                              tooltip="ROIs of the current image"), None))
+        table.add(hbox(button("Remove", self.remove_roi, icon_name="trash", tooltip="Remove the selected ROI"),
+                       button("Excel…", self.save_excel, icon_name="export",
+                              tooltip="Export Excel, one sheet per image"),
+                       button("CSV…", self.save_csv, icon_name="export",
+                              tooltip="Export the ROIs of the current image as CSV"), None))
         rl.addWidget(table, 7)
         right.addWidget(results)
         self.plot.empty(self.EMPTY)

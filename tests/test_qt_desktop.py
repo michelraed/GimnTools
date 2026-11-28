@@ -69,6 +69,15 @@ def test_every_page_builds_without_shadowing_qt_methods(window):
         assert not shadowed, f"{page_id}: {shadowed}"
 
 
+def test_window_fits_a_1280_pixel_screen_and_columns_do_not_clip(window):
+    from Gimntools.GimnRec.ui.qt.core import ScrollColumn
+
+    assert window.minimumSizeHint().width() <= 1240
+    for column in window.findChildren(ScrollColumn):
+        if column.maximumWidth() < 16777215:   # bounded columns must fit their content
+            assert column.body.minimumSizeHint().width() <= column.maximumWidth(), column.body.children()[:3]
+
+
 def test_reconstruct_synthetic_sinogram_and_switch_theme(window, qapp):
     n_dist, n_ang = 32, 36
     angles = (np.arange(n_ang) + 0.5) * 180 / n_ang
