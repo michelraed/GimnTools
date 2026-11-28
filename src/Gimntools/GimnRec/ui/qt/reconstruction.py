@@ -7,14 +7,14 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QSplitter, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from Gimntools.GimnRec.detector_response import (
     CRYSTAL_MATERIALS, CRYSTAL_MU_511, DEFAULT_FACE_WIDTH_MM, crystal_material,
 )
 from Gimntools.GimnRec.filters import FBP_WINDOWS, PAD_MODES
 from Gimntools.GimnRec.ui.qt.core import (
+    PersistentSplitter, SplitLayout,
     Form, ImageControls, PlotView, ScrollColumn, Section, SliceSlider, Table, Var, bind, button,
     filedialog, hint, messagebox, row, select_entries,
 )
@@ -40,7 +40,7 @@ class SinogramPanel(QWidget):
         self._axis_line = None
         self._dragging = False
 
-        layout = QHBoxLayout(self)
+        layout = SplitLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         side = ScrollColumn(max_width=380)
         layout.addWidget(side)
@@ -288,9 +288,9 @@ class ReconstructionPanel(QWidget):
         bar.layout().setStretch(1, 2)
         outer.addWidget(bar)
 
-        split = QSplitter(Qt.Orientation.Horizontal)
+        split = PersistentSplitter("ReconstructionPanel")
         outer.addWidget(split, 1)
-        self.ctrl_scroll = ScrollColumn(max_width=430)
+        self.ctrl_scroll = ScrollColumn()
         split.addWidget(self.ctrl_scroll)
         ctrl = self.ctrl_scroll
 

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 
 from Gimntools.GimnRec.quality_metrics import roi_metrics
 from Gimntools.GimnRec.ui.qt.core import (
+    SplitLayout,
     ImageControls, PlotView, ScrollColumn, Section, SessionToolbar, SliceSlider, Table, Var, bind, button,
     filedialog, hint, messagebox, row as hbox,
 )
@@ -71,7 +72,7 @@ class ProfilesPanel(QWidget):
         self.fields = SimpleNamespace(var_name=Var(""), var_pesq=Var(""), var_exp=Var(""), var_fmt=Var("petsys"))
         f = self.fields
 
-        layout = QHBoxLayout(self)
+        layout = SplitLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         left = ScrollColumn(max_width=380)
         layout.addWidget(left)
@@ -212,7 +213,7 @@ class NemaPanel(QWidget):
 
     def _build_ui(self):
         f = self.fields
-        layout = QHBoxLayout(self)
+        layout = SplitLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         left = ScrollColumn(max_width=380)
         layout.addWidget(left)
@@ -757,6 +758,7 @@ class PlotReconPanel(QWidget):
             v_fs_label=Var(10.0), v_fs_tick=Var(9.0), v_fs_cbar=Var(8.0), v_colw=Var(3.2), v_dpi=Var(300),
             v_suptitle=Var(""), v_letters=Var(False), v_letter_color=Var("white"), v_cbars=Var(True),
             v_family=Var("sans-serif"), v_axes_off=Var(False), v_col_titles_top=Var(True), v_fmt=Var("png"),
+            v_wspace=Var(0.06), v_hspace=Var(0.06), v_cbar_pad=Var(0.03),
         )
         self._preview_timer = QTimer(self)
         self._preview_timer.setSingleShot(True)
@@ -769,7 +771,7 @@ class PlotReconPanel(QWidget):
     # ------------------------------------------------------------------
     def _build_ui(self):
         f = self.fields
-        layout = QHBoxLayout(self)
+        layout = SplitLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         left = ScrollColumn(max_width=440)
         layout.addWidget(left)
@@ -819,6 +821,13 @@ class PlotReconPanel(QWidget):
         st.spin("Tick font", f.v_fs_tick, 4.0, 48.0, step=0.5, decimals=1, suffix="pt")
         st.spin("Colorbar font", f.v_fs_cbar, 4.0, 48.0, step=0.5, decimals=1, suffix="pt")
         st.spin("Column width", f.v_colw, 0.5, 20.0, step=0.1, decimals=2, suffix="in")
+        st.spin("Horizontal spacing", f.v_wspace, 0.0, 1.0, step=0.02, decimals=2,
+                tooltip="Extra gap between columns, as a fraction of the panel width. The layout already "
+                        "keeps titles, labels and colorbars apart; raise this if they still touch.")
+        st.spin("Vertical spacing", f.v_hspace, 0.0, 1.0, step=0.02, decimals=2,
+                tooltip="Extra gap between rows, as a fraction of the panel height")
+        st.spin("Colorbar gap", f.v_cbar_pad, 0.0, 0.3, step=0.01, decimals=2,
+                tooltip="Space between each image and its colorbar, as a fraction of the panel width")
         st.entry("Figure title", f.v_suptitle)
         st.combo("Font family", f.v_family, ["sans-serif", "serif", "monospace"])
         st.check("Show colorbars", f.v_cbars)
@@ -850,7 +859,8 @@ class PlotReconPanel(QWidget):
                              "file uses the resolution set under Export."))
         for name in ("v_aspect", "v_row_title_pos", "v_fs_title", "v_fs_row", "v_fs_label", "v_fs_tick",
                      "v_fs_cbar", "v_colw", "v_suptitle", "v_letters", "v_letter_color", "v_cbars",
-                     "v_family", "v_axes_off", "v_col_titles_top"):
+                     "v_family", "v_axes_off", "v_col_titles_top",
+                     "v_wspace", "v_hspace", "v_cbar_pad"):
             getattr(f, name).trace_add("write", self._debounced_preview)
         self.refresh_available()
         self.update_preview()
@@ -1280,6 +1290,10 @@ class PlotReconPanel(QWidget):
         heights = [max(0.3, float(r["height"].get())) for r in rows]
         if resize:
             fig.set_size_inches(ncols * w, sum(heights))
+        # Constrained layout reserves room for titles, tick labels and colorbars, which
+        # tight_layout ignored for fig.colorbar(ax=...) and let overlap the next panel.
+        fig.set_layout_engine("constrained", w_pad=0.04, h_pad=0.04,
+                              wspace=float(f.v_wspace.get()), hspace=float(f.v_hspace.get()))
         gs = fig.add_gridspec(nrows, ncols, height_ratios=heights)
 
         # Per-column mm position of the displayed slice, from the column's
@@ -1410,7 +1424,7 @@ class PlotReconPanel(QWidget):
                                     fontsize=fs_r, fontweight="bold")
 
                 if show_cbar:
-                    cb = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.03)
+                    cb = fig.colorbar(im, ax=ax, fraction=0.046, pad=float(f.v_cbar_pad.get()))
                     cb.ax.tick_params(labelsize=fs_c)
                     if row["cbar_label"].get():
                         cb.set_label(row["cbar_label"].get(), fontsize=fs_c)
@@ -1424,10 +1438,6 @@ class PlotReconPanel(QWidget):
 
         if f.v_suptitle.get():
             fig.suptitle(f.v_suptitle.get(), fontsize=fs_r + 2)
-        try:
-            fig.tight_layout()
-        except Exception:
-            pass
 
     # ------------------------------------------------------------------
     #  preview / export

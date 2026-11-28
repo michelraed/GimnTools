@@ -11,6 +11,7 @@ from Gimntools.GimnRec.phantoms import make_phantom
 from Gimntools.GimnRec.pseudo_simulator import acquisition_plan, simulate_listmode
 from Gimntools.GimnRec.root_listmode import export_root_listmode
 from Gimntools.GimnRec.ui.qt.core import (
+    SplitLayout,
     PlotView, ScrollColumn, Section, Var, bind, button, filedialog, hint, row,
 )
 from Gimntools.GimnRec.ui.qt.em import _numbers, set_enabled
@@ -64,7 +65,7 @@ class PseudoSimulatorPanel(QWidget):
 
     def _build_phantom(self, parent):
         f = self.fields
-        layout = QHBoxLayout(parent)
+        layout = SplitLayout(parent, "PseudoPhantom")
         layout.setContentsMargins(0, 6, 0, 0)
         side = ScrollColumn(max_width=400)
         layout.addWidget(side)

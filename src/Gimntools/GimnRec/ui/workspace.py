@@ -123,7 +123,8 @@ class Workspace:
             "profiles": (self.profiles_panel, "var_name var_pesq var_exp var_fmt"),
             "nema": (self.nema_panel, "plane roi_shape side radius"),
             "plot": (self.plot_panel, "v_aspect v_row_title_pos v_fs_title v_fs_row v_fs_label v_fs_tick v_fs_cbar "
-                     "v_colw v_dpi v_suptitle v_letters v_letter_color v_cbars v_family v_axes_off v_col_titles_top v_fmt"),
+                     "v_colw v_dpi v_suptitle v_letters v_letter_color v_cbars v_family v_axes_off v_col_titles_top v_fmt "
+                     "v_wspace v_hspace v_cbar_pad"),
         }
         for group, (panel, names) in panels.items():
             # Qt panels keep persisted values in ``fields`` so names such as

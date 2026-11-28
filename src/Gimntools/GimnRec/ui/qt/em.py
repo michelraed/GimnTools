@@ -25,6 +25,7 @@ from Gimntools.GimnRec.listmode_psf import prepare_listmode_psf
 from Gimntools.GimnRec.listmode_response import prepare_listmode_response
 from Gimntools.GimnRec.reconstruction_backend import reconstruction_accelerator
 from Gimntools.GimnRec.ui.qt.core import (
+    SplitLayout,
     PlotView, ScrollColumn, Section, SessionToolbar, Table, Var, bind, button, filedialog, hint, row,
     select_entries,
 )
@@ -404,7 +405,7 @@ class ConvergencePanel(QWidget):
             dpi=Var(200),
         )
 
-        layout = QHBoxLayout(self)
+        layout = SplitLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         tabs = QTabWidget()
         tabs.setDocumentMode(True)

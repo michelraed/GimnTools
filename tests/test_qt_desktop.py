@@ -119,3 +119,33 @@ def _glyph_value(toolbar):
     values = [image.pixelColor(x, y).value() for x in range(image.width()) for y in range(image.height())
               if image.pixelColor(x, y).alpha() > 200]
     return sum(values) / len(values)
+
+
+def test_page_dividers_are_draggable_and_remembered(window, qapp):
+    from Gimntools.GimnRec.ui.qt.core import PersistentSplitter
+
+    window.show()
+    window.show_page("plot")
+    qapp.processEvents()
+    splitter = window.plot_panel.findChild(PersistentSplitter)
+    assert splitter is not None and splitter.count() == 2
+    left, right = splitter.sizes()
+    splitter.moveSplitter(left + 60, 1)
+    qapp.processEvents()
+    assert window.session.get(splitter.key) == splitter.sizes()
+    assert splitter.sizes()[0] > left
+
+
+def test_composer_layout_spacing_is_applied(window, qapp):
+    panel = window.plot_panel
+    panel.fields.v_wspace.set(0.3)
+    panel.fields.v_hspace.set(0.2)
+    engine_kwargs = {}
+    from matplotlib.figure import Figure
+
+    figure = Figure()
+    panel._add_column("case 1")
+    panel._add_row("image")
+    panel._build_figure(figure)
+    engine_kwargs = figure.get_layout_engine().get()
+    assert engine_kwargs["wspace"] == pytest.approx(0.3) and engine_kwargs["hspace"] == pytest.approx(0.2)

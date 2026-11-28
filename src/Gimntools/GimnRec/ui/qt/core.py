@@ -17,7 +17,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
     QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
-    QLineEdit, QListWidget, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox,
+    QLineEdit, QListWidget, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSlider, QSplitter, QSpinBox,
     QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -319,6 +319,53 @@ class ScrollColumn(QScrollArea):
                 + 2 * self.frameWidth())
         hint.setWidth(min(want, self.maximumWidth()))
         return hint
+
+
+class PersistentSplitter(QSplitter):
+    """Draggable divider whose position is remembered in the desktop session."""
+
+    def __init__(self, key, orientation=Qt.Orientation.Horizontal, parent=None):
+        super().__init__(orientation, parent)
+        self.key = f"split.{key}"
+        self.setChildrenCollapsible(False)
+        self.setHandleWidth(6)
+        self._restored = False
+        self.splitterMoved.connect(self._remember)
+
+    def _session(self):
+        return getattr(self.window(), "session", None)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self._restored:
+            self._restored = True
+            sizes = self._session().get(self.key) if self._session() else None
+            if isinstance(sizes, list) and len(sizes) == self.count() and all(isinstance(s, int) for s in sizes):
+                self.setSizes(sizes)
+
+    def _remember(self, *_):
+        if self._session() is not None:
+            self._session().remember(self.key, self.sizes())
+
+
+class SplitLayout(QHBoxLayout):
+    """Horizontal layout whose panes sit in a PersistentSplitter, so users can resize them."""
+
+    def __init__(self, parent, key=None):
+        super().__init__(parent)
+        self.setContentsMargins(0, 0, 0, 0)
+        self.splitter = PersistentSplitter(key or type(parent).__name__)
+        super().addWidget(self.splitter)
+
+    def addWidget(self, widget, stretch=0, *_):
+        widget.setMaximumWidth(16777215)   # the divider, not a fixed cap, limits the pane width
+        self.splitter.addWidget(widget)
+        self.splitter.setStretchFactor(self.splitter.count() - 1, stretch)
+
+    def addLayout(self, layout, stretch=0):
+        holder = QWidget()
+        holder.setLayout(layout)
+        self.addWidget(holder, stretch)
 
 
 # ---------------------------------------------------------------------------
