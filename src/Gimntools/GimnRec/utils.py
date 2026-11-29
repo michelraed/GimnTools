@@ -213,6 +213,27 @@ def gate_branch_map(tree_keys, detector_config):
     return {old: new for old, new in GATE10_BRANCHES.items() if new in keys}
 
 
+def root_trees(root):
+    """Names of the event tables (TTree or RNTuple) in an open ROOT file, cycle numbers removed."""
+    return list(dict.fromkeys(name.split(";")[0] for name, kind in root.classnames().items()
+                              if kind.startswith("TTree") or "RNTuple" in kind))
+
+
+def gate_tree_name(root, detector_config):
+    """The coincidence tree to read from an open file: ``gate_tree`` or ``"Coincidences"``.
+
+    GATE 10 lets the user name the coincidence output, so the default name may
+    be absent; the error then lists the trees found in the file.
+    """
+    name = detector_config.get("gate_tree") or "Coincidences"
+    if name not in root:
+        trees = root_trees(root)
+        raise ValueError(f"The ROOT file has no {name!r} tree. Trees in the file: {', '.join(trees) or 'none'}. "
+                         "Select the coincidence tree (detector_config['gate_tree'], "
+                         "reconstruct_gate --gate-tree, or Coincidence tree on the GATE page)")
+    return name
+
+
 def read_gate_coincidences(tree, branches, detector_config):
     """Read ``branches`` (GATE 9.x names) from a GATE 9.x or GATE 10 ``Coincidences`` tree."""
     keys = set(tree.keys())
@@ -345,7 +366,8 @@ def coincidence_to_lor(file_name, detector_config, detectors_angles, parameters,
     if detector_config["data_from"] == "GATE":
         PETSYS = systemSpace(detectors_angles, rotate_along, detector_config, first_rot)
         with up.open(file_name) as root:
-            c = read_gate_coincidences(root["Coincidences"], parameters, detector_config)
+            tree = root[gate_tree_name(root, detector_config)]
+            c = read_gate_coincidences(tree, parameters, detector_config)
         if detector_config["process_as"] in ("GateGlobalPositions","PaulGlobalPosition","GeneralGlobalPosition"):
             PETSYS.set_matrix(matrix)
         astep = _gate_run_step(detector_config)

@@ -105,6 +105,9 @@ def bind(widget, var):
     elif isinstance(widget, QComboBox):
         def show():
             text = str(var.get())
+            if not text and not widget.isEditable():
+                widget.setCurrentIndex(-1)   # empty value shows the placeholder, not a blank item
+                return
             if widget.findText(text) < 0 and not widget.isEditable():
                 widget.addItem(text)
             widget.setCurrentText(text)

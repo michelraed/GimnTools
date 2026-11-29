@@ -20,8 +20,7 @@ PROCESS_AS_OPTIONS = ["GeneralGlobalPosition", "GateGlobalPositions", "CrystalID
 _COMMON_COMBOS = [("crystal_type", "Crystal type", ["segmented", "monolithic"]),
                   ("rotate_along", "Rotation axis", ["x", "y", "z"]),
                   ("crystal_material", "Crystal material", CRYSTAL_MATERIALS)]
-_GATE_COMBOS = [("process_as", "Process as", PROCESS_AS_OPTIONS),
-                ("gate_version", "GATE version", ["auto", "9", "10"])]
+_GATE_COMBOS = [("process_as", "Process as", PROCESS_AS_OPTIONS)]
 _COMMON_SCALARS = [
     ("pla_thickness", "PLA thickness (mm)", "float"),
     ("radius", "Radius (mm)", "float"),
@@ -44,7 +43,7 @@ _CFG_ARRAYS = [
     ("sipm_pixel_n", "SiPM pixels (2 values)", "int"),
 ]
 _CFG_DEFAULTS = {
-    "process_as": "GeneralGlobalPosition", "gate_version": "auto", "crystal_type": "segmented",
+    "process_as": "GeneralGlobalPosition", "crystal_type": "segmented",
     "rotate_along": "z", "pla_thickness": "0.0", "radius": "53",
     "rotation_angles": "10", "arround": "180", "detNum": "12",
     "Half_FOV": "53", "sino_range_mm": "53", "e_min": "450", "e_max": "650",
@@ -365,7 +364,18 @@ class GatePanel(_AcquisitionPage):
         self.var_asigma = Var(0.5)
         self.var_sino_threads = Var(0)
         self.var_name = Var("")
+        self.var_gate_version = Var("auto")
+        self.var_tree = Var("")
         files.file("GATE ROOT", self.var_root, "gate.root.open")
+        files.combo("GATE version", self.var_gate_version, ["auto", "9", "10"],
+                    tooltip="Branch names of the coincidence tree: GATE 9.x (globalPosX1, runID…) or "
+                            "GATE 10 (PostPosition_X1, RunID1…). Auto detects them.")
+        self.tree_box = files.combo("Coincidence tree", self.var_tree, [],
+                                    tooltip="GATE 10 names the coincidence output in the simulation; "
+                                            "the trees of the selected ROOT file are listed here")
+        self.tree_box.setPlaceholderText("Select a ROOT file")
+        self.tree_hint = files.note("")
+        self.var_root.trace_add("write", self._refresh_trees)
         files.spin("Threads", self.var_sino_threads, 0, 16, tooltip="0 chooses automatically (up to four)")
         files.check("Interpolate radially (crystalID)", self.var_interp)
         files.check("Geometric normalization (dual-head sensitivity)", self.var_gnorm)
@@ -377,13 +387,62 @@ class GatePanel(_AcquisitionPage):
         build.entry("Sinogram name", self.var_name, placeholder="defaults to the ROOT file name")
         self.build_buttons(build)
 
+    @staticmethod
+    def _trees(path):
+        import uproot
+        from Gimntools.GimnRec.utils import root_trees
+        with uproot.open(path) as root:
+            return root_trees(root)
+
+    def _refresh_trees(self):
+        """List the trees of the chosen ROOT file; preselect the obvious one."""
+        path = self.var_root.get()
+        try:
+            trees = self._trees(path) if path else []
+        except Exception as exc:   # unreadable or not a ROOT file
+            trees = []
+            self.tree_hint.setText(f"Could not read the trees: {exc}")
+        else:
+            self.tree_hint.setText(f"Trees in the file: {', '.join(trees)}" if trees else "")
+        self.tree_box.blockSignals(True)
+        self.tree_box.clear()
+        self.tree_box.addItems(trees)
+        self.tree_box.blockSignals(False)
+        choice = "Coincidences" if "Coincidences" in trees else (trees[0] if len(trees) == 1 else "")
+        self.tree_box.setCurrentIndex(trees.index(choice) if choice else -1)
+        self.var_tree.set(choice)
+        self.tree_box.setPlaceholderText("Choose the coincidence tree" if trees else "Select a ROOT file")
+
+    def _choose_tree(self, path):
+        """Return the tree to read, asking when the file holds several; None if cancelled."""
+        tree = self.var_tree.get()
+        if tree:
+            return tree
+        trees = self._trees(path)
+        if len(trees) == 1:
+            return trees[0]
+        if not trees:
+            raise ValueError(f"{os.path.basename(path)} contains no TTree")
+        from PySide6.QtWidgets import QInputDialog
+        tree, ok = QInputDialog.getItem(self, "Coincidence tree",
+                                        f"{os.path.basename(path)} has several trees. Which one holds the "
+                                        "coincidences?", trees, 0, False)
+        if ok:
+            self.var_tree.set(tree)
+            return tree
+        return None
+
     def _build_async(self, paths=None):
         paths = paths or (self.var_root.get(),)
         if not all(paths):
             messagebox.showwarning("No ROOT file", "Select a GATE ROOT file first.", parent=self)
             return
         try:
-            spec = dict(cfg=self.cfg_form.get_config(), angles=self.angles.get_angles(),
+            tree = self._choose_tree(paths[0])
+            if tree is None:
+                return
+            cfg = dict(self.cfg_form.get_config(), gate_version=self.var_gate_version.get(), gate_tree=tree)
+            spec = dict(cfg=cfg, angles=self.angles.get_angles(),
                         rsec=self.angles.get_rsectors(), interpolate=self.var_interp.get(),
                         n_dist=self.var_ndist.get(), angular_sigma=self.var_asigma.get(),
                         workers=self.var_sino_threads.get() or None, use_norm=self.var_gnorm.get(),

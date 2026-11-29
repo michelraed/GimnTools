@@ -10,7 +10,7 @@ from Gimntools.GimnRec.detector_response import PETSYS_ID_BRANCHES, _gimnroot_of
 from Gimntools.GimnRec.listmode_io import event_rows, object_axes, write_listmode
 from Gimntools.GimnRec.listmode_response import READOUT_TOLERANCE_MM
 from Gimntools.GimnRec.systemSpace import DetectorReference, systemSpace
-from Gimntools.GimnRec.utils import _gate_centers, _gate_points, _gate_run_step, _petsys_points, gate_branch_map
+from Gimntools.GimnRec.utils import _gate_centers, _gate_points, _gate_run_step, _petsys_points, gate_branch_map, gate_tree_name
 
 _GATE_DEGREE_BRANCHES = ("pose_deg", "gantry_deg", "rotationAngleDeg", "gantryAngleDeg",
                          "angleGantry", "angleGantry_1", "rotationAngle", "gantryAngle")
@@ -54,8 +54,8 @@ def export_root_listmode(root_path, output, config, detector_angles, mapping, *,
         "detector_angles_deg": {name: float(angle) for name, angle in detector_angles.items()},
         "detector_mapping": mapping, "rotation_axis": axis, "object_axes": ["xyz"[a] for a in axes],
     }
-    tree_name = "tomographicCoincidences" if fmt == "PETSYS" else "Coincidences"
     with uproot.open(root_path) as root:
+        tree_name = "tomographicCoincidences" if fmt == "PETSYS" else gate_tree_name(root, config)
         if tree_name not in root:
             raise ValueError(f"ROOT needs the {tree_name} event tree. A histogram cannot supply the two hits")
         tree = root[tree_name]
