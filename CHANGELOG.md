@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **New:** GATE 10 (opengate) `Coincidences` trees are read alongside GATE 9.x (`detector_config["gate_version"]` = `auto`/`9`/`10`; `reconstruct_gate --gate-version`; GATE version on the desktop GATE page). `PostPosition_*1/2` map to `globalPos*1/2`, `RunID1` to `runID` and `TotalEnergyDeposit1/2` to the list-mode energies. The `CrystalID` mode is refused for GATE 10 (no crystal/sector IDs) and a missing `RunID1` gives an explanation. Verified with synthetic trees (same sinogram and list mode as the GATE 9.x equivalent); not yet with real GATE 10 output.
+
 ## 2.2.0 — 2026-11-29
 
 ### Reconstruction accuracy (numerical results change; see `legacy`/opt-out flags)

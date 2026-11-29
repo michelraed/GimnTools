@@ -10,7 +10,7 @@ from Gimntools.GimnRec.detector_response import PETSYS_ID_BRANCHES, _gimnroot_of
 from Gimntools.GimnRec.listmode_io import event_rows, object_axes, write_listmode
 from Gimntools.GimnRec.listmode_response import READOUT_TOLERANCE_MM
 from Gimntools.GimnRec.systemSpace import DetectorReference, systemSpace
-from Gimntools.GimnRec.utils import _gate_centers, _gate_points, _gate_run_step, _petsys_points
+from Gimntools.GimnRec.utils import _gate_centers, _gate_points, _gate_run_step, _petsys_points, gate_branch_map
 
 _GATE_DEGREE_BRANCHES = ("pose_deg", "gantry_deg", "rotationAngleDeg", "gantryAngleDeg",
                          "angleGantry", "angleGantry_1", "rotationAngle", "gantryAngle")
@@ -60,6 +60,9 @@ def export_root_listmode(root_path, output, config, detector_angles, mapping, *,
             raise ValueError(f"ROOT needs the {tree_name} event tree. A histogram cannot supply the two hits")
         tree = root[tree_name]
         available = set(tree.keys())
+        # GATE 10 branch names are read under their GATE 9.x names below.
+        names = gate_branch_map(available, config) if fmt != "PETSYS" else {}
+        available |= set(names)
         verify_channels = False
         angle_branch = None
         if fmt == "PETSYS":
@@ -116,7 +119,8 @@ def export_root_listmode(root_path, output, config, detector_angles, mapping, *,
             alignment_bounds = {}
             invalid_alignment = 0
             pitch = np.asarray(config["sipm_pitch"], dtype=float)
-            for data in tree.iterate(branches, step_size=chunk_size, library="np"):
+            for data in tree.iterate([names.get(b, b) for b in branches], step_size=chunk_size, library="np"):
+                data = {b: data[names.get(b, b)] for b in branches}
                 size = len(data[energy_fields[0]])
                 visited += size
                 if fmt == "PETSYS":

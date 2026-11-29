@@ -328,7 +328,7 @@ def test_gate_nonconsecutive_run_ids_preserve_true_angular_step(monkeypatch):
     fake['crystalID1']=np.array([16,16,16]);fake['crystalID2']=np.array([24,24,24])
     fake['rsectorID2']=np.ones(n,dtype=int)
     fake['runID']=np.array([0,3,1])
-    branch=types.SimpleNamespace(arrays=lambda *a,**kw:fake)
+    branch=types.SimpleNamespace(arrays=lambda *a,**kw:fake, keys=lambda: list(fake))
     fakefile={'Coincidences':branch}
     monkeypatch.setitem(sys.modules, "uproot", types.SimpleNamespace(open=lambda _: nullcontext(fakefile)))
     detectors = {"detector-1": 0., "detector-2": 180.}

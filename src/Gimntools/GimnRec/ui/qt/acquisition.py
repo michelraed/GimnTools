@@ -20,7 +20,8 @@ PROCESS_AS_OPTIONS = ["GeneralGlobalPosition", "GateGlobalPositions", "CrystalID
 _COMMON_COMBOS = [("crystal_type", "Crystal type", ["segmented", "monolithic"]),
                   ("rotate_along", "Rotation axis", ["x", "y", "z"]),
                   ("crystal_material", "Crystal material", CRYSTAL_MATERIALS)]
-_GATE_COMBOS = [("process_as", "Process as", PROCESS_AS_OPTIONS)]
+_GATE_COMBOS = [("process_as", "Process as", PROCESS_AS_OPTIONS),
+                ("gate_version", "GATE version", ["auto", "9", "10"])]
 _COMMON_SCALARS = [
     ("pla_thickness", "PLA thickness (mm)", "float"),
     ("radius", "Radius (mm)", "float"),
@@ -43,7 +44,7 @@ _CFG_ARRAYS = [
     ("sipm_pixel_n", "SiPM pixels (2 values)", "int"),
 ]
 _CFG_DEFAULTS = {
-    "process_as": "GeneralGlobalPosition", "crystal_type": "segmented",
+    "process_as": "GeneralGlobalPosition", "gate_version": "auto", "crystal_type": "segmented",
     "rotate_along": "z", "pla_thickness": "0.0", "radius": "53",
     "rotation_angles": "10", "arround": "180", "detNum": "12",
     "Half_FOV": "53", "sino_range_mm": "53", "e_min": "450", "e_max": "650",

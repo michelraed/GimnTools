@@ -165,6 +165,64 @@ def _petsys_sinogram(data, space, config, rsectors, workers, return_events):
     return _collect_lor_chunks(processor, space.sinogram, total, workers, return_events)
 
 
+# GATE 10 (opengate) coincidence sorter: each single's columns get a "1"/"2"
+# suffix in the "Coincidences" tree (opengate/actors/coincidences.py), e.g.
+# PostPosition_X1, TotalEnergyDeposit2, RunID1. GATE 9.x writes globalPosX1,
+# energy1, runID, crystalID1, rsectorID1. Positions are Geant4 world
+# coordinates in mm in both.
+GATE10_BRANCHES = {
+    **{f"globalPos{axis}{hit}": f"PostPosition_{axis}{hit}" for axis in "XYZ" for hit in (1, 2)},
+    "edep1": "TotalEnergyDeposit1", "edep2": "TotalEnergyDeposit2",
+    "time1": "GlobalTime1", "time2": "GlobalTime2",
+    "eventID1": "EventID1", "eventID2": "EventID2",
+    "runID": "RunID1",
+}
+
+
+def gate_branch_map(tree_keys, detector_config):
+    """Map GATE 9.x branch names to the branches present in a GATE ``Coincidences`` tree.
+
+    ``detector_config["gate_version"]`` may be ``"auto"`` (default), ``"9"``
+    or ``"10"``. Auto picks GATE 10 when ``PostPosition_X1`` exists and
+    ``globalPosX1`` does not. GATE 9.x returns an empty map (names unchanged).
+
+    Raises
+    ------
+    ValueError
+        For an unknown version, for the CrystalID mode with GATE 10 (its trees
+        have no crystalID/rsectorID; use a global-position mode, optionally with
+        a DigitizerReadoutActor that snaps hits to crystal centres), or when the
+        GATE 10 tree lacks RunID1 while the pose is taken from run IDs.
+    """
+    keys = set(tree_keys)
+    version = str(detector_config.get("gate_version", "auto")).strip().lower()
+    if version == "auto":
+        version = "10" if "PostPosition_X1" in keys and "globalPosX1" not in keys else "9"
+    if version in ("9", "9.2"):
+        return {}
+    if version != "10":
+        raise ValueError(f"gate_version must be 'auto', '9' or '10', not {version!r}")
+    if detector_config.get("process_as") == "CrystalID":
+        raise ValueError("GATE 10 coincidences carry no crystalID/rsectorID branches. Use process_as "
+                         "'GeneralGlobalPosition' or 'GateGlobalPositions' (a DigitizerReadoutActor can "
+                         "place hits at crystal centres)")
+    if "RunID1" not in keys:
+        raise ValueError("The GATE 10 Coincidences tree has no RunID1 branch. Add 'RunID' to the "
+                         "attributes of the hits/singles actors so each gantry position (one run per "
+                         "sim.run_timing_intervals entry) can be identified")
+    return {old: new for old, new in GATE10_BRANCHES.items() if new in keys}
+
+
+def read_gate_coincidences(tree, branches, detector_config):
+    """Read ``branches`` (GATE 9.x names) from a GATE 9.x or GATE 10 ``Coincidences`` tree."""
+    keys = set(tree.keys())
+    names = gate_branch_map(keys, detector_config)
+    if names:   # GATE 10: crystalID/rsectorID have no equivalent and only serve the CrystalID mode
+        branches = [b for b in branches if b in names or b in keys]
+    data = tree.arrays([names.get(b, b) for b in branches], library="np")
+    return {b: data[names.get(b, b)] for b in branches}
+
+
 def _gate_centers(space, cfg, rsectors):
     columns, rows = map(int, cfg["sipm_pixel_n"])
     row, column = np.divmod(np.arange(columns * rows), columns)
@@ -287,7 +345,7 @@ def coincidence_to_lor(file_name, detector_config, detectors_angles, parameters,
     if detector_config["data_from"] == "GATE":
         PETSYS = systemSpace(detectors_angles, rotate_along, detector_config, first_rot)
         with up.open(file_name) as root:
-            c = root["Coincidences"].arrays(parameters, library="np")
+            c = read_gate_coincidences(root["Coincidences"], parameters, detector_config)
         if detector_config["process_as"] in ("GateGlobalPositions","PaulGlobalPosition","GeneralGlobalPosition"):
             PETSYS.set_matrix(matrix)
         astep = _gate_run_step(detector_config)

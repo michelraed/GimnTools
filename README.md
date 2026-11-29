@@ -189,6 +189,30 @@ GATE modes include `CrystalID`, `GateGlobalPositions`,
 branch schema. Override `--rotate-along x|y|z` only when it matches the
 simulation geometry. Discover options with `reconstruct_gate --help`.
 
+
+### GATE 9.x and GATE 10 ROOT files
+
+Both GATE versions are read from the `Coincidences` tree. GATE 9.x names
+(`globalPosX1`, `runID`, `crystalID1`, `rsectorID1`, `energy1`) are used as
+they are; GATE 10 (opengate) trees written by the coincidence sorter
+(`PostPosition_X1`, `RunID1`, `TotalEnergyDeposit1`, `GlobalTime1`, …) are
+detected automatically, or selected with `detector_config["gate_version"]`
+(`"auto"`, `"9"`, `"10"`), `reconstruct_gate --gate-version` or **GATE
+version** on the GATE page. For GATE 10:
+
+- record `RunID` in the hits/singles attributes; each run (one entry of
+  `sim.run_timing_intervals`) is treated as one gantry position, as `runID`
+  is in GATE 9.x;
+- use a global-position mode (`GeneralGlobalPosition` or
+  `GateGlobalPositions`). `CrystalID` needs `crystalID`/`rsectorID`, which
+  GATE 10 trees do not have; a `DigitizerReadoutActor` can place hits at
+  crystal centres instead;
+- positions are read as Geant4 world coordinates in mm, and list-mode
+  energies follow the selected unit (MeV by default).
+
+The GATE 10 mapping follows the opengate coincidence sorter source and has
+been checked with synthetic trees only; confirm it with your own GATE 10
+output before relying on it.
 ## Command line: PETSYS
 
 ```bash
