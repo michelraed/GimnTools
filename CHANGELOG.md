@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.2.0 — 2026-11-29
+
 ### Reconstruction accuracy (numerical results change; see `legacy`/opt-out flags)
 
 These changes follow an audit with measured PETSYS point-source sinograms
