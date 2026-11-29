@@ -179,22 +179,65 @@ GATE10_BRANCHES = {
 }
 
 
-def gate_branch_map(tree_keys, detector_config):
-    """Map GATE 9.x branch names to the branches present in a GATE ``Coincidences`` tree.
+# Data the GATE readers need, under their GATE 9.x names, with a label for the desktop.
+GATE_ROLES = {
+    **{f"globalPos{axis}{hit}": f"Hit {hit} {axis.lower()} (mm)" for hit in (1, 2) for axis in "XYZ"},
+    "runID": "Gantry position (run ID)",
+    "edep1": "Hit 1 energy (list mode)",
+    "edep2": "Hit 2 energy (list mode)",
+}
+_ROLE_CANDIDATES = {
+    **{f"globalPos{a}{h}": [f"globalPos{a}{h}", f"PostPosition_{a}{h}", f"PostPosition_{a}_{h}",
+                            f"PrePosition_{a}{h}", f"Position_{a}{h}", f"pos{a}{h}", f"{a.lower()}{h}"]
+       for a in "XYZ" for h in (1, 2)},
+    "runID": ["runID", "RunID1", "RunID", "RunID_1"],
+    **{f"edep{h}": [f"energy{h}", f"edep{h}", f"TotalEnergyDeposit{h}", f"TotalEnergyDeposit_{h}", f"Energy{h}"]
+       for h in (1, 2)},
+}
 
+
+def guess_gate_branches(tree_keys):
+    """Suggest a leaf for each GATE_ROLES entry (GATE 9.x, GATE 10 and close variants)."""
+    by_lower = {key.lower(): key for key in tree_keys}
+    guess = {}
+    for role, candidates in _ROLE_CANDIDATES.items():
+        found = next((by_lower[c.lower()] for c in candidates if c.lower() in by_lower), None)
+        if found:
+            guess[role] = found
+    return guess
+
+
+def gate_branch_map(tree_keys, detector_config):
+    """Map GATE 9.x branch names to the leaves present in a GATE coincidence tree.
+
+    ``detector_config["gate_branches"]`` (``{role: leaf}``, roles in
+    ``GATE_ROLES``) states the leaves explicitly. Otherwise
     ``detector_config["gate_version"]`` may be ``"auto"`` (default), ``"9"``
-    or ``"10"``. Auto picks GATE 10 when ``PostPosition_X1`` exists and
+    or ``"10"``; auto picks GATE 10 when ``PostPosition_X1`` exists and
     ``globalPosX1`` does not. GATE 9.x returns an empty map (names unchanged).
 
     Raises
     ------
     ValueError
-        For an unknown version, for the CrystalID mode with GATE 10 (its trees
-        have no crystalID/rsectorID; use a global-position mode, optionally with
-        a DigitizerReadoutActor that snaps hits to crystal centres), or when the
-        GATE 10 tree lacks RunID1 while the pose is taken from run IDs.
+        For an unknown version or leaf, for the CrystalID mode without
+        crystalID/rsectorID leaves, or when a GATE 10 tree lacks RunID1 and no
+        explicit mapping is given.
     """
     keys = set(tree_keys)
+    crystal_ids = {"crystalID1", "crystalID2", "rsectorID1", "rsectorID2"}
+    explicit = detector_config.get("gate_branches")
+    if explicit:
+        unknown = sorted(set(explicit) - set(GATE_ROLES))
+        missing = sorted(leaf for leaf in explicit.values() if leaf not in keys)
+        if unknown or missing:
+            raise ValueError(f"Invalid GATE leaf selection: unknown roles {unknown}, leaves not in the tree {missing}")
+        positions = [role for role in GATE_ROLES if role.startswith("globalPos") and role not in explicit]
+        if positions:
+            raise ValueError(f"Select a leaf for every hit position; missing: {', '.join(positions)}")
+        if detector_config.get("process_as") == "CrystalID" and not crystal_ids <= keys:
+            raise ValueError("The CrystalID mode needs crystalID1/2 and rsectorID1/2 leaves; "
+                             "use a global-position mode for this tree")
+        return {role: leaf for role, leaf in explicit.items() if role != leaf}
     version = str(detector_config.get("gate_version", "auto")).strip().lower()
     if version == "auto":
         version = "10" if "PostPosition_X1" in keys and "globalPosX1" not in keys else "9"
@@ -209,7 +252,7 @@ def gate_branch_map(tree_keys, detector_config):
     if "RunID1" not in keys:
         raise ValueError("The GATE 10 Coincidences tree has no RunID1 branch. Add 'RunID' to the "
                          "attributes of the hits/singles actors so each gantry position (one run per "
-                         "sim.run_timing_intervals entry) can be identified")
+                         "sim.run_timing_intervals entry) can be identified, or select the leaves explicitly")
     return {old: new for old, new in GATE10_BRANCHES.items() if new in keys}
 
 
@@ -238,10 +281,15 @@ def read_gate_coincidences(tree, branches, detector_config):
     """Read ``branches`` (GATE 9.x names) from a GATE 9.x or GATE 10 ``Coincidences`` tree."""
     keys = set(tree.keys())
     names = gate_branch_map(keys, detector_config)
-    if names:   # GATE 10: crystalID/rsectorID have no equivalent and only serve the CrystalID mode
+    wanted = branches
+    if names:   # crystalID/rsectorID may not exist; they only serve the CrystalID mode
         branches = [b for b in branches if b in names or b in keys]
     data = tree.arrays([names.get(b, b) for b in branches], library="np")
-    return {b: data[names.get(b, b)] for b in branches}
+    result = {b: data[names.get(b, b)] for b in branches}
+    if "runID" in wanted and "runID" not in result and result:
+        # No run leaf selected: every coincidence belongs to one pose.
+        result["runID"] = np.zeros(len(next(iter(result.values()))), dtype=np.int64)
+    return result
 
 
 def _gate_centers(space, cfg, rsectors):

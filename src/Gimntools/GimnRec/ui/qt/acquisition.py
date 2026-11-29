@@ -364,18 +364,25 @@ class GatePanel(_AcquisitionPage):
         self.var_asigma = Var(0.5)
         self.var_sino_threads = Var(0)
         self.var_name = Var("")
-        self.var_gate_version = Var("auto")
         self.var_tree = Var("")
         files.file("GATE ROOT", self.var_root, "gate.root.open")
-        files.combo("GATE version", self.var_gate_version, ["auto", "9", "10"],
-                    tooltip="Branch names of the coincidence tree: GATE 9.x (globalPosX1, runID…) or "
-                            "GATE 10 (PostPosition_X1, RunID1…). Auto detects them.")
         self.tree_box = files.combo("Coincidence tree", self.var_tree, [],
                                     tooltip="GATE 10 names the coincidence output in the simulation; "
                                             "the trees of the selected ROOT file are listed here")
         self.tree_box.setPlaceholderText("Select a ROOT file")
         self.tree_hint = files.note("")
         self.var_root.trace_add("write", self._refresh_trees)
+        from Gimntools.GimnRec.utils import GATE_ROLES
+        self.leaves = self.add(Section("Tree leaves"))
+        self.leaves.note("Choose the leaf that holds each value. Suggestions follow GATE 9.x "
+                         "(globalPosX1, runID, energy1) and GATE 10 (PostPosition_X1, RunID1, "
+                         "TotalEnergyDeposit1) naming; check them against your simulation output.")
+        self.leaf_vars, self.leaf_boxes = {}, {}
+        for role, label in GATE_ROLES.items():
+            self.leaf_vars[role] = Var("")
+            self.leaf_boxes[role] = box = self.leaves.combo(label, self.leaf_vars[role], [])
+            box.setPlaceholderText("not used")
+        self.var_tree.trace_add("write", self._refresh_leaves)
         files.spin("Threads", self.var_sino_threads, 0, 16, tooltip="0 chooses automatically (up to four)")
         files.check("Interpolate radially (crystalID)", self.var_interp)
         files.check("Geometric normalization (dual-head sensitivity)", self.var_gnorm)
@@ -413,6 +420,32 @@ class GatePanel(_AcquisitionPage):
         self.var_tree.set(choice)
         self.tree_box.setPlaceholderText("Choose the coincidence tree" if trees else "Select a ROOT file")
 
+    NOT_USED = "(not used)"
+
+    def _refresh_leaves(self):
+        """List the leaves of the selected tree and preselect the recognised ones."""
+        from Gimntools.GimnRec.utils import guess_gate_branches
+        path, tree = self.var_root.get(), self.var_tree.get()
+        leaves = []
+        if path and tree:
+            try:
+                import uproot
+                with uproot.open(path) as root:
+                    leaves = list(root[tree].keys())
+            except Exception as exc:
+                self.tree_hint.setText(f"Could not read the leaves of {tree}: {exc}")
+        guess = guess_gate_branches(leaves)
+        for role, box in self.leaf_boxes.items():
+            box.blockSignals(True)
+            box.clear()
+            box.addItems([self.NOT_USED, *leaves] if leaves else [])
+            box.blockSignals(False)
+            self.leaf_vars[role].set(guess.get(role, self.NOT_USED if leaves else ""))
+
+    def branch_selection(self):
+        """``{role: leaf}`` for the leaves chosen on the page (empty when none are listed)."""
+        return {role: var.get() for role, var in self.leaf_vars.items() if var.get() not in ("", self.NOT_USED)}
+
     def _choose_tree(self, path):
         """Return the tree to read, asking when the file holds several; None if cancelled."""
         tree = self.var_tree.get()
@@ -441,7 +474,15 @@ class GatePanel(_AcquisitionPage):
             tree = self._choose_tree(paths[0])
             if tree is None:
                 return
-            cfg = dict(self.cfg_form.get_config(), gate_version=self.var_gate_version.get(), gate_tree=tree)
+            cfg = dict(self.cfg_form.get_config(), gate_tree=tree)
+            selection = self.branch_selection()
+            if selection:
+                from Gimntools.GimnRec.utils import GATE_ROLES
+                missing = [GATE_ROLES[r] for r in self.leaf_vars if r.startswith("globalPos") and r not in selection]
+                if missing:
+                    messagebox.showwarning("Leaves missing", "Choose a leaf for: " + ", ".join(missing), parent=self)
+                    return
+                cfg["gate_branches"] = selection
             spec = dict(cfg=cfg, angles=self.angles.get_angles(),
                         rsec=self.angles.get_rsectors(), interpolate=self.var_interp.get(),
                         n_dist=self.var_ndist.get(), angular_sigma=self.var_asigma.get(),

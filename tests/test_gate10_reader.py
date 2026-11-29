@@ -134,3 +134,46 @@ def test_gate_page_lists_trees_and_asks_when_several(tmp_path, monkeypatch):
     monkeypatch.setattr(QInputDialog, "getItem", staticmethod(lambda *a, **k: ("coincidencias_coinc", True)))
     assert panel._choose_tree(str(several)) == "coincidencias_coinc"
     assert panel.var_tree.get() == "coincidencias_coinc"
+    # Leaves of the chosen tree are listed and the GATE 10 names preselected.
+    assert panel.leaf_vars["globalPosZ2"].get() == "PostPosition_Z2"
+    assert panel.leaf_vars["runID"].get() == "RunID1"
+    assert panel.leaf_boxes["globalPosX1"].findText("GlobalTime1") >= 0
+    panel.leaf_vars["runID"].set(panel.NOT_USED)
+    selection = panel.branch_selection()
+    assert "runID" not in selection and selection["edep1"] == "TotalEnergyDeposit1" and len(selection) == 8
+
+
+def test_leaf_guesses_for_gate9_and_gate10_names():
+    from Gimntools.GimnRec.utils import guess_gate_branches
+    g9 = guess_gate_branches(["globalPosX1", "globalPosY1", "globalPosZ1", "globalPosX2", "globalPosY2",
+                              "globalPosZ2", "runID", "energy1", "energy2"])
+    g10 = guess_gate_branches([f"PostPosition_{a}{h}" for a in "XYZ" for h in (1, 2)]
+                              + ["RunID1", "RunID2", "TotalEnergyDeposit1", "TotalEnergyDeposit2"])
+    assert g9["globalPosY2"] == "globalPosY2" and g9["edep1"] == "energy1" and g9["runID"] == "runID"
+    assert g10["globalPosY2"] == "PostPosition_Y2" and g10["edep2"] == "TotalEnergyDeposit2"
+    assert g10["runID"] == "RunID1"
+
+
+def test_explicit_leaf_selection_reads_any_naming(tmp_path):
+    e = events(150)
+    custom = {f"globalPos{a}{h}": f"hit{h}_{a.lower()}" for a in "XYZ" for h in (1, 2)}
+    columns = {leaf: e[role[9].lower()][int(role[-1]) - 1] for role, leaf in custom.items()}
+    columns["pose"] = e["run"]
+    with uproot.recreate(tmp_path / "custom.root") as root:
+        root["coincidencias_coinc"] = columns
+    write_gate9(tmp_path / "g9.root", e)
+    selection = dict(custom, runID="pose")
+    chosen, geometry = sinogram(tmp_path / "custom.root", config(gate_tree="coincidencias_coinc",
+                                                                 gate_branches=selection))
+    np.testing.assert_array_equal(chosen, sinogram(tmp_path / "g9.root", config())[0])
+    assert geometry["gate_run_ids"] == [0, 1, 2, 3]
+    single, geometry = sinogram(tmp_path / "custom.root", config(gate_tree="coincidencias_coinc",
+                                                                 process_as="GeneralGlobalPosition",
+                                                                 gate_branches=custom))
+    assert geometry["gate_run_ids"] == [0] and single.sum() > 0      # no run leaf: one pose
+    with pytest.raises(ValueError, match="not in the tree"):
+        sinogram(tmp_path / "custom.root", config(gate_tree="coincidencias_coinc",
+                                                  gate_branches=dict(custom, runID="missing")))
+    with pytest.raises(ValueError, match="every hit position"):
+        sinogram(tmp_path / "custom.root", config(gate_tree="coincidencias_coinc",
+                                                  gate_branches={"globalPosX1": "hit1_x"}))
