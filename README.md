@@ -135,6 +135,27 @@ This intentionally simplistic artificial input is only a smoke-test; it is
 All reconstruction geometry must be expressed in **millimetres** and physical
 projection angles in **degrees** at the public API boundary.
 
+### Simulating data and the full API
+
+`siddon_reconstructor.project` and `.backproject` expose the forward model and
+its exact adjoint with the reconstruction geometry (grid, COR, rays per bin,
+optional radial PSF), so synthetic data can be generated with the same
+operator that reconstructs it:
+
+```python
+sim = siddon_reconstructor(np.zeros((1, 96, 72)), sino_range_mm=64.0,
+                           n_img=128, voxel_mm=0.5, verbose=False)
+expected = sim.project(image_128x128, angles_deg)      # noise-free counts
+counts = np.random.default_rng(0).poisson(expected * scale)
+```
+
+`examples/api_tour.ipynb` is an executed, end-to-end tour on synthetic data:
+phantoms, projection and the adjoint test, detector blur, background and
+Poisson noise, FBP/MLEM/OSEM, PSF modelling, regularization, convergence
+metrics, unmeasured bins, centre-of-rotation estimation, image-grid choices,
+MHD/DICOM export and 3-D list mode from the pseudo-simulator. The public names
+are listed in `Gimntools.GimnRec.__all__` and import lazily.
+
 ### Geometry and conventions
 
 - Sinogram shape: `(n_slices, n_radial_bins, n_angles)`.
@@ -508,7 +529,8 @@ GimnTools/
 ```
 
 The public repository intentionally excludes recorded PET datasets, phantom
-image files, calibration fit outputs, executed notebooks, logs and audits.
+image files, calibration fit outputs, notebooks run on measured data, logs and audits.
+The one executed notebook, `examples/api_tour.ipynb`, uses synthetic data only.
 Generated wheels contain only importable package modules, packaging metadata
 and license notices. The source distribution contains tests and examples.
 

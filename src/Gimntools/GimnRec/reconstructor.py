@@ -507,6 +507,45 @@ class siddon_reconstructor:
                                    self.sino_pixel, self.rays_per_bin,
                                    self.backproject_chunks)
 
+    def project(self, image, angles_deg, psf_kernel=None):
+        """Forward-project with this reconstructor's geometry (grid, COR, rays per bin).
+
+        Parameters
+        ----------
+        image : ndarray, shape ``(n_img, n_img)`` or ``(slices, n_img, n_img)``
+            Activity image(s) on the reconstruction grid (rows = y).
+        angles_deg : array_like, shape ``(n_ang,)``
+            Projection angles in degrees.
+        psf_kernel : ndarray, optional
+            Radial detector blur (``filters.make_psf_kernel``) applied after
+            the line integrals, as in the EM system model.
+
+        Returns
+        -------
+        ndarray, shape ``(n_dist, n_ang)`` or ``(slices, n_dist, n_ang)``
+            Noise-free expected counts (line integrals in image units x mm).
+
+        To simulate data, build the reconstructor from a zero sinogram of the
+        wanted shape, e.g. ``siddon_reconstructor(np.zeros((1, n_dist, n_ang)), ...)``.
+        """
+        angles = np.deg2rad(np.asarray(angles_deg, dtype=np.float64))
+        image = np.asarray(image, dtype=np.float64)
+        if image.shape[-2:] != (self.n_img, self.n_img) or image.ndim not in (2, 3):
+            raise ValueError(f"image must be ({self.n_img}, {self.n_img}) or (slices, {self.n_img}, {self.n_img})")
+        if image.ndim == 2:
+            return self._project(image, angles, psf_kernel)
+        return np.stack([self._project(s, angles, psf_kernel) for s in image])
+
+    def backproject(self, sinogram, angles_deg, psf_kernel=None):
+        """Exact adjoint of :meth:`project`; shapes mirror it."""
+        angles = np.deg2rad(np.asarray(angles_deg, dtype=np.float64))
+        sinogram = np.asarray(sinogram, dtype=np.float64)
+        if sinogram.shape[-2:] != (self.n_dist, len(angles)) or sinogram.ndim not in (2, 3):
+            raise ValueError(f"sinogram must be ({self.n_dist}, {len(angles)}) or (slices, {self.n_dist}, {len(angles)})")
+        if sinogram.ndim == 2:
+            return self._backproject(sinogram, angles, psf_kernel)
+        return np.stack([self._backproject(s, angles, psf_kernel) for s in sinogram])
+
     def fbp(self, angles_deg, filter_type=ramLak, normalize=True,
             pad_factor=2, pad_mode="pow2", legacy_scale=False):
         """Filtered back-projection, slice by slice.

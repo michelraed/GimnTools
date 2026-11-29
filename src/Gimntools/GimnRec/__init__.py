@@ -19,6 +19,16 @@ Saving volumes
     (Portuguese alias kept: ``salvar_reconstrucoes``)
 High-level pipeline
     :func:`~Gimntools.GimnRec.reconstruction_v2.process_file_v2`
+Simulation and analysis
+    ``siddon_reconstructor.project/backproject`` (forward model and adjoint),
+    ``make_phantom``, ``simulate_listmode``/``load_listmode``/``reconstruct_listmode``,
+    ``measure_point_source``/``measure_dual_source``, ``detect_source_regions``/
+    ``convergence_series``, ``crystal_pair_coverage``, ``estimate_sinogram_cor``
+I/O
+    ``save_sinogram``/``load_sinogram`` (portable NPZ), ``save_reconstructions``
+    (MHD/NRRD), ``export_dicom_series``
+
+A runnable tour with synthetic data: ``examples/api_tour.ipynb``.
 
 Import example
 --------------
@@ -50,6 +60,31 @@ __all__ = [
     "process_file_v2",
     "geometric_norm_sinogram",
     "apply_norm_to_sinogram",
+    # grid, projectors and filters
+    "resolve_image_grid",
+    "siddon_forward_2d",
+    "siddon_backward_2d",
+    "make_fbp_filter",
+    "butterworth_filter",
+    "convolve_sino_1d",
+    # normalization and corrections
+    "crystal_pair_coverage",
+    "estimate_sinogram_cor",
+    # phantoms, simulation and list mode
+    "make_phantom",
+    "simulate_listmode",
+    "load_listmode",
+    "reconstruct_listmode",
+    # metrics and convergence
+    "measure_point_source",
+    "measure_dual_source",
+    "fwhm_by_bins",
+    "detect_source_regions",
+    "convergence_series",
+    # input / output
+    "save_sinogram",
+    "load_sinogram",
+    "export_dicom_series",
 ]
 
 _LAZY = {
@@ -70,6 +105,26 @@ _LAZY = {
     "process_file_v2": ("Gimntools.GimnRec.reconstruction_v2", "process_file_v2"),
     "geometric_norm_sinogram": ("Gimntools.GimnRec.normalization", "geometric_norm_sinogram"),
     "apply_norm_to_sinogram": ("Gimntools.GimnRec.normalization", "apply_norm_to_sinogram"),
+    "resolve_image_grid": ("Gimntools.GimnRec.reconstructor", "resolve_image_grid"),
+    "siddon_forward_2d": ("Gimntools.GimnRec.projectors", "siddon_forward_2d"),
+    "siddon_backward_2d": ("Gimntools.GimnRec.projectors", "siddon_backward_2d"),
+    "make_fbp_filter": ("Gimntools.GimnRec.filters", "make_fbp_filter"),
+    "butterworth_filter": ("Gimntools.GimnRec.filters", "butterworth_filter"),
+    "convolve_sino_1d": ("Gimntools.GimnRec.filters", "convolve_sino_1d"),
+    "crystal_pair_coverage": ("Gimntools.GimnRec.normalization", "crystal_pair_coverage"),
+    "estimate_sinogram_cor": ("Gimntools.GimnRec.corrections", "estimate_sinogram_cor"),
+    "make_phantom": ("Gimntools.GimnRec.phantoms", "make_phantom"),
+    "simulate_listmode": ("Gimntools.GimnRec.pseudo_simulator", "simulate_listmode"),
+    "load_listmode": ("Gimntools.GimnRec.listmode", "load_listmode"),
+    "reconstruct_listmode": ("Gimntools.GimnRec.listmode", "reconstruct_listmode"),
+    "measure_point_source": ("Gimntools.GimnRec.quality_metrics", "measure_point_source"),
+    "measure_dual_source": ("Gimntools.GimnRec.quality_metrics", "measure_dual_source"),
+    "fwhm_by_bins": ("Gimntools.GimnRec.quality_metrics", "fwhm_by_bins"),
+    "detect_source_regions": ("Gimntools.GimnRec.convergence", "detect_source_regions"),
+    "convergence_series": ("Gimntools.GimnRec.convergence", "convergence_series"),
+    "save_sinogram": ("Gimntools.GimnRec.sinogram_io", "save_sinogram"),
+    "load_sinogram": ("Gimntools.GimnRec.sinogram_io", "load_sinogram"),
+    "export_dicom_series": ("Gimntools.GimnRec.dicom_export", "export_dicom_series"),
 }
 
 

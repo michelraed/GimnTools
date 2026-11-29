@@ -13,6 +13,12 @@ These changes follow an audit with measured PETSYS point-source sinograms
 - **Desktop default grid:** new grid mode **sampled field** (FOV = sinogram radial span, voxel 0.5 mm) is the default. With the acquisition FOV (70 mm) and a 26.9 mm radial span, EM placed spurious maxima in image corners that only a few angles see; the former default `sinogram` mode gave 4.7 mm voxels that snapped source positions to the grid. The desktop log now warns when the FOV exceeds the sampled span, when the voxel is coarser than the radial bin, and when FBP is used on a sinogram with unmeasured bins.
 - **Known limitations found by the audit (not changed here):** PETSYS radial bin centres (1.792 mm) do not coincide with the 1.68 mm LOR lattice of a 3.36 mm-pitch head, so line positions carry up to 0.78 mm binning error (about 7 % radial magnification in a synthetic test); the conventional and DOI-aware models disagree by about 2 mm on source position because they treat the stored PETSYS bin offsets differently; a constant `cor_mm` cannot represent a head-frame offset in a sinogram folded into [0°, 180°); FBP assumes uniform angular sampling and is unsuitable for these sparse sinograms. Each needs a design decision and independent validation with sources at known absolute positions.
 
+### Python API
+
+- `siddon_reconstructor.project(image, angles_deg, psf_kernel=None)` and `.backproject(...)`: public forward model and exact adjoint for a slice or a volume, using the reconstruction geometry (no numerical change; they wrap the existing operators).
+- `Gimntools.GimnRec` exports, lazily, the grid, projector, filter, normalization, COR, phantom, pseudo-simulator, list-mode, metric, convergence and I/O functions (37 names in `__all__`).
+- `examples/api_tour.ipynb`: executed tour on synthetic data covering every reconstruction path; `tests/test_public_api.py` checks the exports and the projector adjointness.
+
 ### Desktop
 
 - **New PySide6 desktop** (`gimntools_ui`, alias `gimntools_qt`; install `GimnTools[qt]`). Native Qt widgets with a workflow sidebar, light, dark and follow-system themes whose colours are applied consistently to widgets, popups, icons and Matplotlib figures (text contrast checked in tests), line icons drawn for the application, selectable interface font, a status bar with a busy indicator and a collapsible log. Scientific code paths of every page are unchanged; panel state is shared through the toolkit-free `ui/workspace.py`.
