@@ -83,8 +83,6 @@ def test_gate_version_selection_and_errors(tmp_path):
     assert gate_branch_map(gate9, config()) == {}
     with pytest.raises(Exception):                      # forced 9.x names are absent
         sinogram(tmp_path / "g10.root", config(gate_version="9"))
-    with pytest.raises(ValueError, match="crystalID"):
-        sinogram(tmp_path / "g10.root", config(process_as="CrystalID"))
     with pytest.raises(ValueError, match="RunID1"):
         sinogram(tmp_path / "no_run.root", config())
     with pytest.raises(ValueError, match="gate_version"):
@@ -202,7 +200,7 @@ def test_crystal_id_mode_with_user_named_leaves(tmp_path):
     got = build(tmp_path / "custom.root", gate_tree="coincidencias_coinc", gate_branches=selection)
     np.testing.assert_array_equal(got, expected)
     assert expected.sum() == 96
-    with pytest.raises(ValueError, match="rsectorID2"):
+    with pytest.raises(ValueError, match="every hit position"):   # no IDs and no positions
         build(tmp_path / "custom.root", gate_tree="coincidencias_coinc",
               gate_branches={k: v for k, v in selection.items() if k != "rsectorID2"})
 
@@ -316,3 +314,33 @@ def test_gate_page_switches_to_coincidence_sorting_for_singles(tmp_path, monkeyp
     panel.var_root.set(str(tmp_path / "s.root"))
     assert panel.var_tree.get() == "coincidencias_coinc" and panel.is_singles
     assert not panel.singles.isHidden() and panel.leaves.isHidden()
+
+
+def test_crystal_id_mode_assigns_hits_to_the_nearest_crystal(tmp_path):
+    """GATE 10 positions (no IDs) near crystal centres give the CrystalID sinogram of the true IDs."""
+    from test_detector_response import setup_geometry, write_root
+    from Gimntools.GimnRec.systemSpace import systemSpace
+    from Gimntools.GimnRec.utils import _gate_centers
+
+    write_root(tmp_path / "g9.root", "GATE")
+    cfg, detector_angles, mapping = setup_geometry("GATE")
+    with uproot.open(tmp_path / "g9.root") as root:
+        data = root["Coincidences"].arrays(library="np")
+    space = systemSpace(detector_angles, cfg["rotate_along"], dict(cfg, crystal_size=np.asarray(cfg["crystal_size"])),
+                        cfg["rotate_along"])
+    centers = _gate_centers(space, dict(cfg, crystal_size=np.asarray(cfg["crystal_size"])), mapping)
+    rng = np.random.default_rng(3)
+    columns = {"RunID1": data["runID"], "RunID2": data["runID"]}
+    for hit in (1, 2):
+        xyz = np.array([centers[s][c] for s, c in zip(data[f"rsectorID{hit}"], data[f"crystalID{hit}"])])
+        xyz += rng.uniform(-0.8, 0.8, xyz.shape)            # inside the 3.36 mm crystal
+        columns.update({f"PostPosition_{a}{hit}": xyz[:, k] for k, a in enumerate("XYZ")})
+    with uproot.recreate(tmp_path / "g10.root") as root:
+        root["Coincidences"] = columns
+
+    def build(path):
+        sino, _ = coincidence_to_lor(path, cfg, detector_angles, get_default_parameters("GATE"),
+                                     rsectors=mapping, workers=1)
+        return sino
+
+    np.testing.assert_array_equal(build(tmp_path / "g10.root"), build(tmp_path / "g9.root"))

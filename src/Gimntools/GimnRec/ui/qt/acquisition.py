@@ -499,7 +499,8 @@ class GatePanel(_AcquisitionPage):
             if selection:
                 from Gimntools.GimnRec.utils import GATE_ROLES
                 from Gimntools.GimnRec.utils import CRYSTAL_ROLES
-                crystal = cfg.get("process_as") == "CrystalID"
+                crystal = cfg.get("process_as") == "CrystalID" and all(r in selection for r in CRYSTAL_ROLES)
+                # Without crystal IDs the positions are read (CrystalID assigns them to crystal centres).
                 needed = CRYSTAL_ROLES if crystal else [r for r in self.leaf_vars if r.startswith("globalPos")]
                 missing = [GATE_ROLES[r] for r in needed if r not in selection]
                 if missing:

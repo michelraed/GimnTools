@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **New:** the CrystalID mode accepts GATE 10 trees without crystal IDs (singles or coincidences): each hit is assigned to the nearest crystal centre of the configured geometry. The frame of the positions (detector frame or rotating with the gantry, ± pose) is not stored in the file, so the one with the smallest median distance is used and logged; a median distance larger than the crystal depth/pitch bound raises an error.
+
 - **New:** GATE 10 singles trees (one single per row) are paired into coincidences inside GimnTools, following opengate's CoincidenceSorter with `multi_window=True`: time-sorted singles, a window opened by every single, same-volume pairs rejected (and same-run required). Window in ns (**Coincidence window**, `--coincidence-window-ns`, `gate_coincidence_window_ns`); policies `TakeAllGoods` and `RemoveMultiples`. Transaxial/axial cuts and the other opengate policies are not implemented.
 
 - **New:** GATE leaves are recognised by regular expressions in the API, CLI and desktop: exact GATE 9.x names (GATE 9 manual, "Data output" 4.8.4), exact GATE 10 coincidence-sorter names (`PostPosition_X1`, `RunID1`, `TotalEnergyDeposit1`; `PostPosition` preferred over `PrePosition`), then close variants. Non-standard but recognisable names read without an explicit selection; an unrecognised hit position or (with several gantry positions) run ID raises an error naming the expected leaves.

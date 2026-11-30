@@ -216,10 +216,11 @@ any other naming can be chosen by hand (`detector_config["gate_branches"]` =
 - record `RunID` in the hits/singles attributes; each run (one entry of
   `sim.run_timing_intervals`) is treated as one gantry position, as `runID`
   is in GATE 9.x. Without a run leaf all coincidences form one position;
-- use a global-position mode (`GeneralGlobalPosition` or
-  `GateGlobalPositions`), or map crystal and head ID leaves for `CrystalID`
-  (GATE 10 writes none by default; a `DigitizerReadoutActor` can place hits at
-  crystal centres instead);
+- `CrystalID` works without crystal ID leaves: each hit position is assigned
+  to the nearest crystal centre of the configured detector (group the
+  `DigitizerAdderActor` by crystal so positions lie inside the crystal); the
+  log reports the frame used and the median distance. Crystal and head ID
+  leaves can also be mapped, or a global-position mode used;
 - positions are read as Geant4 world coordinates in mm, and list-mode
   energies follow the selected unit (MeV by default).
 

@@ -253,26 +253,18 @@ def gate_branch_map(tree_keys, detector_config):
         missing = sorted(leaf for leaf in explicit.values() if leaf not in keys)
         if unknown or missing:
             raise ValueError(f"Invalid GATE leaf selection: unknown roles {unknown}, leaves not in the tree {missing}")
-        if detector_config.get("process_as") == "CrystalID":
-            # Crystal centres come from the IDs; positions are not read in this mode.
-            absent = [role for role in CRYSTAL_ROLES if role not in explicit and role not in keys]
-            if absent:
-                raise ValueError(f"The CrystalID mode needs a leaf for {', '.join(absent)}; "
-                                 "select them or use a global-position mode")
-        else:
+        crystal_ids = all(role in explicit or role in keys for role in CRYSTAL_ROLES)
+        if detector_config.get("process_as") == "CrystalID" and crystal_ids:
+            pass   # crystal centres come from the IDs; positions are not read
+        else:      # positions, also for CrystalID without IDs (nearest crystal centre)
             positions = [role for role in GATE_ROLES if role.startswith("globalPos") and role not in explicit]
             if positions:
                 raise ValueError(f"Select a leaf for every hit position; missing: {', '.join(positions)}")
         return {role: leaf for role, leaf in explicit.items() if role != leaf}
     guess = guess_gate_branches(keys, str(detector_config.get("gate_version", "auto")).strip())
-    if detector_config.get("process_as") == "CrystalID":
-        absent = [role for role in CRYSTAL_ROLES if role not in guess]
-        if absent:
-            raise ValueError(f"The CrystalID mode needs crystal and head IDs (crystalID1/2, rsectorID1/2); "
-                             f"none recognised for {', '.join(absent)}. GATE 10 coincidences carry no such "
-                             "leaves: select them under Tree leaves, or use 'GeneralGlobalPosition' / "
-                             "'GateGlobalPositions' (a DigitizerReadoutActor can place hits at crystal centres)")
-    else:
+    if detector_config.get("process_as") == "CrystalID" and all(role in guess for role in CRYSTAL_ROLES):
+        pass   # crystal centres come from the IDs
+    else:      # positions; in CrystalID mode they are assigned to the nearest crystal centre
         positions = [role for role in GATE_ROLES if role.startswith("globalPos") and role not in guess]
         if positions:
             raise ValueError(f"No leaf recognised for {', '.join(positions)} (expected GATE 9.x globalPosX1… "
@@ -378,8 +370,6 @@ def read_gate_singles(tree, branches, detector_config):
         raise ValueError("The selected tree holds singles (PostPosition_X, GlobalTime without a 1/2 suffix). "
                          "Set the coincidence window used to pair them (detector_config"
                          "['gate_coincidence_window_ns'], or Coincidence window on the GATE page)")
-    if detector_config.get("process_as") == "CrystalID":
-        raise ValueError("Singles trees carry no crystalID/rsectorID; use a global-position mode")
     leaves = {key: leaf for key, leaf in SINGLES_LEAVES.items() if leaf in keys}
     data = tree.arrays(list(leaves.values()), library="np")
     singles = {key: data[leaf] for key, leaf in leaves.items()}
@@ -421,6 +411,57 @@ def _gate_centers(space, cfg, rsectors):
     origin = DetectorReference(np.zeros(3), cfg["crystal_size"], cfg["pla_thickness"], cfg["radius"])
     return {sector: space.detectors[name].apply(local + origin)
             for sector, name in rsectors.items() if name in space.detectors}
+
+
+def _crystal_ids_from_positions(data, space, cfg, rsectors):
+    """Assign each hit to the nearest crystal centre (CrystalID mode for trees without crystal IDs).
+
+    GATE 10 singles/coincidences give the hit position but no crystal index.
+    With a DigitizerAdderActor grouped by crystal, the position lies inside
+    the crystal that recorded it, so its nearest crystal centre identifies it.
+    Whether the positions are in the detector frame or rotate with the gantry
+    is not stored in the file, so the frame (no rotation, +pose, -pose; pose =
+    step x run ID) with the smallest median distance is used, and an error is
+    raised when none matches the configured geometry.
+    """
+    from scipy.spatial import cKDTree
+
+    centers = _gate_centers(space, cfg, rsectors)
+    sectors = list(centers)
+    table = np.concatenate([centers[s] for s in sectors])
+    sector_of = np.concatenate([np.full(len(centers[s]), s) for s in sectors])
+    crystal_of = np.concatenate([np.arange(len(centers[s])) for s in sectors])
+    tree = cKDTree(table)
+    step = (360.0 / float(cfg["rotation_angles"])) / float(cfg["detNum"])
+    pose = step * np.asarray(data["runID"], dtype=float)
+    best = None
+    for sign in (0, 1, -1):
+        hits, distances = [], []
+        for hit in (1, 2):
+            points = np.column_stack([np.asarray(data[f"globalPos{a}{hit}"], dtype=float) for a in "XYZ"])
+            if sign and len(points):
+                points = ROT.from_euler(space.rotate_along, -sign * pose[:, None], degrees=True).apply(points)
+            distance, row = tree.query(points)
+            hits.append(row)
+            distances.append(distance)
+        median = float(np.median(np.concatenate(distances))) if len(pose) else 0.0
+        if best is None or median < best[0]:
+            best = (median, sign, hits)
+    median, sign, hits = best
+    depth = float(cfg["crystal_size"][0])
+    bound = np.hypot(depth, max(map(float, cfg["sipm_pitch"])))
+    if median > bound:
+        raise ValueError(f"Hit positions are {median:.1f} mm (median) from the nearest crystal centre, more than "
+                         f"{bound:.1f} mm: they do not match the configured detector geometry. Check the detector "
+                         "setup and angles, or use a global-position mode")
+    frame = {0: "detector frame", 1: "rotated by +pose", -1: "rotated by -pose"}[sign]
+    print(f"[coincidence_to_lor] crystal IDs from hit positions ({frame}); median distance to the crystal "
+          f"centre {median:.2f} mm")
+    result = {}
+    for hit, row in zip((1, 2), hits):
+        result[f"crystalID{hit}"] = crystal_of[row]
+        result[f"rsectorID{hit}"] = sector_of[row]
+    return result
 
 
 def _gate_points(data, block, space, centers, step_deg, *, pose_degrees=None):
@@ -537,6 +578,8 @@ def coincidence_to_lor(file_name, detector_config, detectors_angles, parameters,
         with up.open(file_name) as root:
             tree = root[gate_tree_name(root, detector_config)]
             c = read_gate_coincidences(tree, parameters, detector_config)
+        if detector_config["process_as"] == "CrystalID" and "crystalID1" not in c:
+            c.update(_crystal_ids_from_positions(c, PETSYS, detector_config, rsectors))
         if detector_config["process_as"] in ("GateGlobalPositions","PaulGlobalPosition","GeneralGlobalPosition"):
             PETSYS.set_matrix(matrix)
         astep = _gate_run_step(detector_config)
