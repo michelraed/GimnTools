@@ -61,6 +61,8 @@ def build_parser():
                    help="For a GATE 10 singles tree: reject pairs closer than this in the transaxial plane "
                         "(opengate min_transaxial_distance).")
     p.add_argument("--transaxial-plane", choices=["XY", "YZ", "XZ"], default=None)
+    p.add_argument("--start-angle-deg", type=float, default=None,
+                   help="Gantry angle of run 0 (run k is at this angle + k x step); default 0.")
     p.add_argument("--gate-tree", default=None,
                    help="Name of the coincidence tree (default: detector_config['gate_tree'] or 'Coincidences').")
     p.add_argument("--process-as", default=None,
@@ -179,6 +181,8 @@ def main(argv=None):
         detector_config["gate_version"] = args.gate_version
     if args.gate_tree:
         detector_config["gate_tree"] = args.gate_tree
+    if args.start_angle_deg is not None:
+        detector_config["gate_start_angle_deg"] = args.start_angle_deg
     if args.coincidence_window_ns is not None:
         detector_config["gate_coincidence_window_ns"] = args.coincidence_window_ns
     if args.multiples_policy:

@@ -10,7 +10,7 @@ from Gimntools.GimnRec.detector_response import PETSYS_ID_BRANCHES, _gimnroot_of
 from Gimntools.GimnRec.listmode_io import event_rows, object_axes, write_listmode
 from Gimntools.GimnRec.listmode_response import READOUT_TOLERANCE_MM
 from Gimntools.GimnRec.systemSpace import DetectorReference, systemSpace
-from Gimntools.GimnRec.utils import _gate_centers, _gate_points, _gate_run_step, _petsys_points, gate_branch_map, gate_tree_name
+from Gimntools.GimnRec.utils import _gate_centers, _gate_points, _gate_run_step, _gate_start_deg, _petsys_points, gate_branch_map, gate_tree_name
 
 _GATE_DEGREE_BRANCHES = ("pose_deg", "gantry_deg", "rotationAngleDeg", "gantryAngleDeg",
                          "angleGantry", "angleGantry_1", "rotationAngle", "gantryAngle")
@@ -145,8 +145,9 @@ def export_root_listmode(root_path, output, config, detector_angles, mapping, *,
                         points, _ = _gate_points(data, slice(None), space, centers, 0.,
                             pose_degrees=None if already_in_object_frame else poses)
                     else:
-                        poses = indices * step
-                        points, _ = _gate_points(data, slice(None), space, centers, step)
+                        start = _gate_start_deg(config)
+                        poses = start + indices * step
+                        points, _ = _gate_points(data, slice(None), space, centers, step, start_deg=start)
                     scale = 1000. if gate_energy_unit == "MeV" else 1.
                     energies = [data[key].astype(float) * scale for key in energy_fields]
                 rows = event_rows(*(hit[:, axes] for hit in points), energies)

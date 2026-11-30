@@ -371,6 +371,10 @@ class GatePanel(_AcquisitionPage):
                                             "the trees of the selected ROOT file are listed here")
         self.tree_box.setPlaceholderText("Select a ROOT file")
         self.tree_hint = files.note("")
+        self.var_start_angle = Var(0.0)
+        files.spin("Angle of run 0", self.var_start_angle, -360.0, 360.0, step=0.5, decimals=3, suffix="°",
+                   tooltip="Gantry angle of the first run; run k is at this angle + k × step. Use it when the "
+                           "simulation places its positions with an offset (for example half a step)")
         self.var_root.trace_add("write", self._refresh_trees)
         from Gimntools.GimnRec.utils import GATE_ROLES
         self.leaves = self.add(Section("Tree leaves"))
@@ -498,7 +502,8 @@ class GatePanel(_AcquisitionPage):
             tree = self._choose_tree(paths[0])
             if tree is None:
                 return
-            cfg = dict(self.cfg_form.get_config(), gate_tree=tree)
+            cfg = dict(self.cfg_form.get_config(), gate_tree=tree,
+                       gate_start_angle_deg=float(self.var_start_angle.get()))
             selection = {} if getattr(self, "is_singles", False) else self.branch_selection()
             if getattr(self, "is_singles", False):
                 cfg.update(gate_coincidence_window_ns=float(self.var_window_ns.get()),

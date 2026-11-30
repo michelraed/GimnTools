@@ -221,6 +221,9 @@ any other naming can be chosen by hand (`detector_config["gate_branches"]` =
   `DigitizerAdderActor` by crystal so positions lie inside the crystal); the
   log reports the frame used and the median distance. Crystal and head ID
   leaves can also be mapped, or a global-position mode used;
+- run k is placed at **Angle of run 0** + k × step (`gate_start_angle_deg`,
+  default 0). If symmetric sources come out turned by half a step, the
+  simulation placed its poses mid-interval: set the start angle to that offset;
 - positions are read as Geant4 world coordinates in mm, and list-mode
   energies follow the selected unit (MeV by default).
 

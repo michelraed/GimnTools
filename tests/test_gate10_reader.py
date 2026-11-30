@@ -426,3 +426,33 @@ def test_general_global_position_warns_for_detector_frame_hits(tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
         sinogram(tmp_path / "object_frame.root", config(process_as="GeneralGlobalPosition"))
+
+
+def test_start_angle_aligns_runs_offset_by_half_a_step(tmp_path):
+    """Run k simulated at k*15 + 7.5 deg: the image turns by 7.5 deg unless the start angle is given."""
+    from scipy.spatial.transform import Rotation
+    from Gimntools.GimnRec.reconstructor import siddon_reconstructor
+    rng = np.random.default_rng(1)
+    n = 30000
+    run = rng.integers(0, 12, n)
+    src = Rotation.from_euler("z", (15.0 * run + 7.5)[:, None], degrees=True).apply(np.tile([7.5, 0, 0], (n, 1)))
+    d = np.column_stack([np.ones(n), rng.uniform(-0.25, 0.25, n), rng.uniform(-0.2, 0.2, n)])
+    p1 = src + ((40 - src[:, 0]) / d[:, 0])[:, None] * d
+    p2 = src + ((-40 - src[:, 0]) / d[:, 0])[:, None] * d
+    columns = {f"PostPosition{h}_{a}": (p1 if h == 1 else p2)[:, k] for h in (1, 2) for k, a in enumerate("XYZ")}
+    columns.update(RunID1=run, RunID2=run)
+    with uproot.recreate(tmp_path / "offset.root") as root:
+        root["Coincidences"] = columns
+
+    def angle_of_source(**extra):
+        cfg = dict(config(sino_range_mm=26.88, **extra), rotate_along="z")
+        sino, _ = coincidence_to_lor(tmp_path / "offset.root", cfg, ANGLES, get_default_parameters("GATE"),
+                                     matrix=[8, 32, 90], rsectors=MAPPING, workers=1)
+        img = siddon_reconstructor(sino, fov_mm=26.88, sino_range_mm=26.88, voxel_mm=0.5, verbose=False).mlem(
+            (np.arange(90) + 0.5) * 2, iterations=20, regularization_every=0, verbose=False).sum(0)
+        c = (np.arange(img.shape[0]) - (img.shape[0] - 1) / 2) * 0.5
+        iy, ix = np.unravel_index(img.argmax(), img.shape)
+        return np.degrees(np.arctan2(c[iy], c[ix]))
+
+    assert abs(angle_of_source() - 7.5) < 3.0
+    assert abs(angle_of_source(gate_start_angle_deg=7.5)) < 3.0

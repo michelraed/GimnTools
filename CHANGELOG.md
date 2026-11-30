@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **New:** GATE gantry angle of run 0 (`gate_start_angle_deg`, `reconstruct_gate --start-angle-deg`, **Angle of run 0** on the GATE page); run k is placed at start + k × step. Found with a user GATE 10 file whose two sources should lie on the x axis but reconstructed turned by 7.5° (half the 15° step): with start = 7.5° they reconstruct at (−7.40, +0.01) and (+7.37, −0.01) mm. A synthetic test with poses at exactly k × 15° reconstructs on the axis with start = 0, so the offset comes from the simulation's pose convention, not from GimnTools.
+
 - **New:** warning (also in the desktop log) when `process_as='GeneralGlobalPosition'` is used with hits that keep the same transaxial direction in every run, i.e. detector-frame positions that this mode does not rotate. Found with a user GATE 10 file (fixed heads, object rotating about z): GeneralGlobalPosition filled 40 of 180 angle bins and gave a wrong image, while GateGlobalPositions with `rotate_along='z'` gave two compact sources at about ±7.3 mm.
 
 - **Changed:** singles trees are recognised by regular expressions like coincidence trees, so GATE 9.x `Singles` (`globalPosX`, `time` in s, `energy`, `runID`, `crystalID`, `rsectorID`) and variant names are paired as well as GATE 10 singles (`PostPosition_X`, `GlobalTime` in ns). The window is converted to the recognised time unit (override with `gate_time_unit`); GATE 9.x crystal and sector IDs pass through to the CrystalID mode and identify the volume for same-volume rejection.

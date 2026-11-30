@@ -514,7 +514,7 @@ def _crystal_ids_from_positions(data, space, cfg, rsectors):
     crystal_of = np.concatenate([np.arange(len(centers[s])) for s in sectors])
     tree = cKDTree(table)
     step = (360.0 / float(cfg["rotation_angles"])) / float(cfg["detNum"])
-    pose = step * np.asarray(data["runID"], dtype=float)
+    pose = float(cfg.get("gate_start_angle_deg", 0.0) or 0.0) + step * np.asarray(data["runID"], dtype=float)
     best = None
     for sign in (0, 1, -1):
         hits, distances = [], []
@@ -545,7 +545,7 @@ def _crystal_ids_from_positions(data, space, cfg, rsectors):
     return result
 
 
-def _gate_points(data, block, space, centers, step_deg, *, pose_degrees=None):
+def _gate_points(data, block, space, centers, step_deg, *, pose_degrees=None, start_deg=0.0):
     points = []
     axial = None
     if centers is not None:
@@ -569,16 +569,16 @@ def _gate_points(data, block, space, centers, step_deg, *, pose_degrees=None):
         points = [np.column_stack([data[f"globalPos{axis}{hit}"][block] for axis in "XYZ"])
                   .astype(float, copy=False) for hit in (1, 2)]
     if pose_degrees is None and step_deg:
-        pose_degrees = step_deg * data["runID"][block].astype(np.int64)
+        pose_degrees = start_deg + step_deg * data["runID"][block].astype(np.int64)
     if pose_degrees is not None:
         rotation = ROT.from_euler(space.rotate_along, -pose_degrees[:, None], degrees=True)
         points = [rotation.apply(coords) for coords in points]
     return points, axial
 
 
-def _gate_chunk(start, *, data, space, centers, step_deg, slice_axis, radial_half, axial_width):
+def _gate_chunk(start, *, data, space, centers, step_deg, slice_axis, radial_half, axial_width, start_deg=0.0):
     block = slice(start, start + _LOR_CHUNK_SIZE)
-    points, axial = _gate_points(data, block, space, centers, step_deg)
+    points, axial = _gate_points(data, block, space, centers, step_deg, start_deg=start_deg)
     if axial is None:
         # Direct/cross-plane axial bins use the mean of the two positions.
         nz = space.sinogram.shape[0]
@@ -597,7 +597,7 @@ def _gate_sinogram(data, space, cfg, rsectors, step_deg, slice_axis, workers, re
         workers = min(4, os.cpu_count() or 1)
     centers = _gate_centers(space, cfg, rsectors) if cfg["process_as"] == "CrystalID" else None
     processor = partial(_gate_chunk, data=data, space=space, centers=centers,
-                        step_deg=step_deg, slice_axis=slice_axis,
+                        step_deg=step_deg, slice_axis=slice_axis, start_deg=_gate_start_deg(cfg),
                         radial_half=float(cfg.get("sino_range_mm", cfg["crystal_size"][1])) / 2,
                         axial_width=float(cfg["crystal_size"][1]))
     return _collect_lor_chunks(processor, space.sinogram, total, workers, return_events)
@@ -608,6 +608,19 @@ def _gate_run_step(config):
     if config["process_as"] == "GeneralGlobalPosition":
         return 0.
     return (360 / config["rotation_angles"]) / config["detNum"]
+
+
+def _gate_start_deg(config):
+    """Gantry angle of run 0 (``gate_start_angle_deg``); pose = start + run x step.
+
+    Simulations may place run k at k*step plus an offset (e.g. half a step
+    when the rotation is evaluated mid-interval); the file does not store it.
+    Ignored when positions are already in the object frame.
+    """
+    start = float(config.get("gate_start_angle_deg", 0.0) or 0.0)
+    if not np.isfinite(start):
+        raise ValueError("gate_start_angle_deg must be finite")
+    return start if _gate_run_step(config) else 0.0
 
 
 def coincidence_to_lor(file_name, detector_config, detectors_angles, parameters,
@@ -679,7 +692,7 @@ def coincidence_to_lor(file_name, detector_config, detectors_angles, parameters,
             runs = np.unique(c["runID"])
             geometry_out.update(acquisition_geometry(
                 file_name, detector_config, detectors_angles, rsectors,
-                first_rot, -astep * runs.astype(float),
+                first_rot, -(_gate_start_deg(detector_config) + astep * runs.astype(float)),
             ))
             geometry_out["gate_run_ids"] = runs.astype(int).tolist()
             geometry_out["count_kind"] = "runs"
