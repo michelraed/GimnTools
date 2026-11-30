@@ -256,3 +256,63 @@ def test_auto_reads_user_named_leaves_without_explicit_selection(tmp_path):
     write_gate9(tmp_path / "g9.root", e)
     got, _ = sinogram(tmp_path / "custom.root", config(gate_tree="coincidencias_coinc"))
     np.testing.assert_array_equal(got, sinogram(tmp_path / "g9.root", config())[0])
+
+
+def write_singles(path, e, tree="coincidencias_coinc"):
+    """GATE 10 singles: each event gives two singles 0.1 ns apart in opposite heads; events are 1 µs apart."""
+    n = len(e["run"])
+    t0 = np.arange(n) * 1000.0
+    columns = {
+        "PostPosition_X": np.r_[e["x"][0], e["x"][1]], "PostPosition_Y": np.r_[e["y"][0], e["y"][1]],
+        "PostPosition_Z": np.r_[e["z"][0], e["z"][1]], "GlobalTime": np.r_[t0, t0 + 0.1],
+        "TotalEnergyDeposit": np.r_[e["energy"][0], e["energy"][1]], "RunID": np.r_[e["run"], e["run"]],
+        "EventID": np.r_[np.arange(n), np.arange(n)],
+        "PreStepUniqueVolumeID": np.r_[np.full(n, 1), np.full(n, 2)].astype(str),
+    }
+    with uproot.recreate(path) as root:
+        root[tree] = columns
+
+
+def test_singles_tree_is_sorted_into_the_same_coincidences(tmp_path):
+    e = events(200)
+    write_singles(tmp_path / "singles.root", e)
+    write_gate9(tmp_path / "g9.root", e)
+    with pytest.raises(ValueError, match="coincidence window"):
+        sinogram(tmp_path / "singles.root", config(gate_tree="coincidencias_coinc"))
+    got, geometry = sinogram(tmp_path / "singles.root",
+                             config(gate_tree="coincidencias_coinc", gate_coincidence_window_ns=4.0))
+    np.testing.assert_array_equal(got, sinogram(tmp_path / "g9.root", config())[0])
+    assert geometry["gate_run_ids"] == [0, 1, 2, 3]
+
+
+def test_sorter_window_volume_and_policies():
+    from Gimntools.GimnRec.utils import sort_coincidences
+    # three singles inside 2 ns in different volumes, one isolated, one same-volume pair
+    singles = {"time": np.array([0.0, 1.0, 2.0, 100.0, 200.0, 200.5]),
+               "x": np.zeros(6), "y": np.zeros(6), "z": np.zeros(6),
+               "volume": np.array(["a", "b", "c", "a", "d", "d"])}
+    i, j = sort_coincidences(singles, 4.0)
+    assert sorted(zip(i.tolist(), j.tolist())) == [(0, 1), (0, 2), (1, 2)]   # TakeAllGoods
+    i, j = sort_coincidences(singles, 4.0, "RemoveMultiples")
+    assert sorted(zip(i.tolist(), j.tolist())) == [(1, 2)]   # only the window opened by single 1 holds one pair
+    i, j = sort_coincidences(singles, 0.5)
+    assert len(i) == 0                                          # 1 ns apart > 0.5 ns; same-volume pair rejected
+    with pytest.raises(ValueError):
+        sort_coincidences(singles, 0.0)
+
+
+def test_gate_page_switches_to_coincidence_sorting_for_singles(tmp_path, monkeypatch):
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6.QtWidgets")
+    from PySide6.QtWidgets import QApplication
+    from Gimntools.GimnRec.ui.qt.acquisition import GatePanel
+
+    QApplication.instance() or QApplication([])
+    monkeypatch.setenv("GIMNTOOLS_DB", str(tmp_path / "d.db"))
+    app = type("App", (), {"log": print, "refresh_acquisition_profiles": lambda self: None})()
+    panel = GatePanel(app)
+    write_singles(tmp_path / "s.root", events(10))
+    panel.var_root.set(str(tmp_path / "s.root"))
+    assert panel.var_tree.get() == "coincidencias_coinc" and panel.is_singles
+    assert not panel.singles.isHidden() and panel.leaves.isHidden()

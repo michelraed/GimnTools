@@ -305,9 +305,102 @@ def gate_tree_name(root, detector_config):
     return name
 
 
-def read_gate_coincidences(tree, branches, detector_config):
-    """Read ``branches`` (GATE 9.x names) from a GATE 9.x or GATE 10 ``Coincidences`` tree."""
+# GATE 10 singles (DigitizerAdderActor output) carry one single per row.
+SINGLES_LEAVES = {"x": "PostPosition_X", "y": "PostPosition_Y", "z": "PostPosition_Z",
+                  "time": "GlobalTime", "edep": "TotalEnergyDeposit", "run": "RunID",
+                  "volume": "PreStepUniqueVolumeID"}
+SINGLES_POLICIES = ("TakeAllGoods", "RemoveMultiples")
+
+
+def is_singles_tree(tree_keys):
+    """True for a GATE 10 singles tree (positions and time without a 1/2 suffix)."""
+    return {"PostPosition_X", "PostPosition_Y", "PostPosition_Z", "GlobalTime"} <= set(tree_keys)
+
+
+def sort_coincidences(singles, window_ns, policy="TakeAllGoods"):
+    """Pair GATE 10 singles into coincidences.
+
+    Follows opengate's CoincidenceSorter with ``multi_window=True``: singles are
+    sorted by time, every single opens its own window, and pairs ``k = 1, 2, …``
+    positions apart in the sorted list are taken while their time difference is
+    ``<= window_ns``. Pairs in the same volume (``PreStepUniqueVolumeID``) are
+    rejected, as in opengate; pairs from different runs are rejected here as
+    well because each run is a different gantry position. ``RemoveMultiples``
+    keeps only windows that contain a single pair; no transaxial/axial cuts are
+    applied (opengate's defaults are None).
+
+    Parameters
+    ----------
+    singles : dict
+        Arrays keyed like ``SINGLES_LEAVES`` (``x``, ``y``, ``z``, ``time`` required).
+    window_ns : float
+        Coincidence window in ns (Geant4 time unit of GlobalTime).
+    policy : {"TakeAllGoods", "RemoveMultiples"}
+
+    Returns
+    -------
+    first, second : ndarray
+        Indices into ``singles`` of the two singles of each coincidence.
+    """
+    if policy not in SINGLES_POLICIES:
+        raise ValueError(f"Coincidence policy must be one of {SINGLES_POLICIES}")
+    if not np.isfinite(window_ns) or window_ns <= 0:
+        raise ValueError("The coincidence window must be a positive time in ns")
+    time = np.asarray(singles["time"], dtype=float)
+    order = np.argsort(time, kind="stable")
+    t = time[order]
+    first, second = [], []
+    for k in range(1, len(t)):
+        ok = np.nonzero(t[k:] - t[:-k] <= window_ns)[0]
+        if not ok.size:
+            break   # sorted times: no pair further apart can fit either
+        first.append(ok)
+        second.append(ok + k)
+    i = np.concatenate(first) if first else np.empty(0, dtype=np.intp)
+    j = np.concatenate(second) if second else np.empty(0, dtype=np.intp)
+    if policy == "RemoveMultiples":
+        alone = np.bincount(i, minlength=len(t))[i] == 1   # one pair in the window opened by i
+        i, j = i[alone], j[alone]
+    i, j = order[i], order[j]
+    keep = np.ones(len(i), dtype=bool)
+    for key, same in (("volume", False), ("run", True)):
+        if key in singles:
+            values = np.asarray(singles[key])
+            keep &= (values[i] == values[j]) if same else (values[i] != values[j])
+    return i[keep], j[keep]
+
+
+def read_gate_singles(tree, branches, detector_config):
+    """Read a GATE 10 singles tree and return coincidences under GATE 9.x branch names."""
     keys = set(tree.keys())
+    window = detector_config.get("gate_coincidence_window_ns")
+    if window is None:
+        raise ValueError("The selected tree holds singles (PostPosition_X, GlobalTime without a 1/2 suffix). "
+                         "Set the coincidence window used to pair them (detector_config"
+                         "['gate_coincidence_window_ns'], or Coincidence window on the GATE page)")
+    if detector_config.get("process_as") == "CrystalID":
+        raise ValueError("Singles trees carry no crystalID/rsectorID; use a global-position mode")
+    leaves = {key: leaf for key, leaf in SINGLES_LEAVES.items() if leaf in keys}
+    data = tree.arrays(list(leaves.values()), library="np")
+    singles = {key: data[leaf] for key, leaf in leaves.items()}
+    first, second = sort_coincidences(singles, float(window),
+                                      detector_config.get("gate_multiples_policy", "TakeAllGoods"))
+    result = {}
+    for hit, rows in ((1, first), (2, second)):
+        for axis in "XYZ":
+            result[f"globalPos{axis}{hit}"] = np.asarray(singles[axis.lower()], dtype=float)[rows]
+        if "edep" in singles:
+            result[f"edep{hit}"] = np.asarray(singles["edep"], dtype=float)[rows]
+    result["runID"] = (np.asarray(singles["run"])[first].astype(np.int64) if "run" in singles
+                       else np.zeros(len(first), dtype=np.int64))
+    return {b: result[b] for b in branches if b in result}
+
+
+def read_gate_coincidences(tree, branches, detector_config):
+    """Read ``branches`` (GATE 9.x names) from a GATE 9.x or GATE 10 coincidence or singles tree."""
+    keys = set(tree.keys())
+    if not detector_config.get("gate_branches") and is_singles_tree(keys):
+        return read_gate_singles(tree, branches, detector_config)
     names = gate_branch_map(keys, detector_config)
     wanted = branches
     if names or detector_config.get("gate_branches"):   # read only leaves that exist or were mapped

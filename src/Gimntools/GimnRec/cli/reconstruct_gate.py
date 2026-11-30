@@ -53,6 +53,10 @@ def build_parser():
     p.add_argument("--gate-version", choices=["auto", "9", "10"], default=None,
                    help="Branch naming of the Coincidences tree: GATE 9.x (globalPosX1, runID, ...) "
                         "or GATE 10 (PostPosition_X1, RunID1, ...). Default: detector_config or auto-detect.")
+    p.add_argument("--coincidence-window-ns", type=float, default=None,
+                   help="For a GATE 10 singles tree: coincidence window in ns used to pair the singles.")
+    p.add_argument("--multiples-policy", choices=["TakeAllGoods", "RemoveMultiples"], default=None,
+                   help="For a GATE 10 singles tree: policy for windows with several pairs (default TakeAllGoods).")
     p.add_argument("--gate-tree", default=None,
                    help="Name of the coincidence tree (default: detector_config['gate_tree'] or 'Coincidences').")
     p.add_argument("--process-as", default=None,
@@ -171,6 +175,10 @@ def main(argv=None):
         detector_config["gate_version"] = args.gate_version
     if args.gate_tree:
         detector_config["gate_tree"] = args.gate_tree
+    if args.coincidence_window_ns is not None:
+        detector_config["gate_coincidence_window_ns"] = args.coincidence_window_ns
+    if args.multiples_policy:
+        detector_config["gate_multiples_policy"] = args.multiples_policy
     if args.rotate_along:
         detector_config["rotate_along"] = args.rotate_along
     if args.n_gantry_angles is not None:

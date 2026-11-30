@@ -223,6 +223,18 @@ any other naming can be chosen by hand (`detector_config["gate_branches"]` =
 - positions are read as Geant4 world coordinates in mm, and list-mode
   energies follow the selected unit (MeV by default).
 
+**GATE 10 singles trees.** A tree with one single per row (DigitizerAdderActor
+output: `PostPosition_X`, `GlobalTime`, `TotalEnergyDeposit`,
+`PreStepUniqueVolumeID`, `RunID` without a `1`/`2` suffix) is paired into
+coincidences by GimnTools, following opengate's `CoincidenceSorter`
+(`multi_window=True`): singles sorted by `GlobalTime` (ns), a window opened by
+every single, pairs within the window taken, pairs in the same volume (and,
+here, the same run) rejected. Set the window with **Coincidence window** on the
+GATE page, `reconstruct_gate --coincidence-window-ns` or
+`detector_config["gate_coincidence_window_ns"]`; policies `TakeAllGoods`
+(GATE 10 default) and `RemoveMultiples` are available. Transaxial/axial
+distance cuts and the other opengate policies are not implemented.
+
 The GATE 10 recognition follows the opengate coincidence-sorter source and has
 been checked with synthetic trees only; confirm it with your own GATE 10
 output before relying on it.

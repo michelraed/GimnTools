@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **New:** GATE 10 singles trees (one single per row) are paired into coincidences inside GimnTools, following opengate's CoincidenceSorter with `multi_window=True`: time-sorted singles, a window opened by every single, same-volume pairs rejected (and same-run required). Window in ns (**Coincidence window**, `--coincidence-window-ns`, `gate_coincidence_window_ns`); policies `TakeAllGoods` and `RemoveMultiples`. Transaxial/axial cuts and the other opengate policies are not implemented.
+
 - **New:** GATE leaves are recognised by regular expressions in the API, CLI and desktop: exact GATE 9.x names (GATE 9 manual, "Data output" 4.8.4), exact GATE 10 coincidence-sorter names (`PostPosition_X1`, `RunID1`, `TotalEnergyDeposit1`; `PostPosition` preferred over `PrePosition`), then close variants. Non-standard but recognisable names read without an explicit selection; an unrecognised hit position or (with several gantry positions) run ID raises an error naming the expected leaves.
 - **New:** GATE leaf selection. **Tree leaves** on the GATE page lists the leaves of the chosen tree (hit positions, run ID, energies, crystal and head IDs) with the recognised ones preselected; the API takes `detector_config["gate_branches"]`. Without a run leaf the coincidences form one pose. The separate **GATE version** field left the page (`gate_version` remains in the API and CLI).
 - **New:** selectable GATE coincidence tree (`detector_config["gate_tree"]`, `reconstruct_gate --gate-tree`, **Coincidence tree** on the GATE page); a missing tree raises an error listing the trees in the file.

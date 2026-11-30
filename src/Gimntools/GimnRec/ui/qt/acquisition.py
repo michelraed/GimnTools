@@ -382,6 +382,19 @@ class GatePanel(_AcquisitionPage):
             self.leaf_vars[role] = Var("")
             self.leaf_boxes[role] = box = self.leaves.combo(label, self.leaf_vars[role], [])
             box.setPlaceholderText("not used")
+        from Gimntools.GimnRec.utils import SINGLES_POLICIES
+        self.singles = self.add(Section("Coincidence sorting (singles tree)"))
+        self.singles.note("This tree holds singles, one per row (GATE 10 DigitizerAdderActor output). "
+                          "GimnTools pairs them as opengate's CoincidenceSorter does: time-sorted singles, "
+                          "a window opened by every single, pairs in the same volume or run rejected.")
+        self.var_window_ns = Var(4.0)
+        self.var_policy = Var("TakeAllGoods")
+        self.singles.spin("Coincidence window", self.var_window_ns, 0.01, 1000.0, step=0.5, decimals=2,
+                          suffix="ns", tooltip="Use the window of your scanner or simulation")
+        self.singles.combo("Multiples policy", self.var_policy, list(SINGLES_POLICIES),
+                           tooltip="TakeAllGoods keeps every good pair (GATE 10 default); "
+                                   "RemoveMultiples keeps only windows with a single pair")
+        self.singles.hide()
         self.var_tree.trace_add("write", self._refresh_leaves)
         files.spin("Threads", self.var_sino_threads, 0, 16, tooltip="0 chooses automatically (up to four)")
         files.check("Interpolate radially (crystalID)", self.var_interp)
@@ -434,6 +447,10 @@ class GatePanel(_AcquisitionPage):
                     leaves = list(root[tree].keys())
             except Exception as exc:
                 self.tree_hint.setText(f"Could not read the leaves of {tree}: {exc}")
+        from Gimntools.GimnRec.utils import is_singles_tree
+        self.is_singles = bool(leaves) and is_singles_tree(leaves)
+        self.singles.setVisible(self.is_singles)
+        self.leaves.setVisible(not self.is_singles)
         guess = guess_gate_branches(leaves)
         for role, box in self.leaf_boxes.items():
             box.blockSignals(True)
@@ -475,7 +492,10 @@ class GatePanel(_AcquisitionPage):
             if tree is None:
                 return
             cfg = dict(self.cfg_form.get_config(), gate_tree=tree)
-            selection = self.branch_selection()
+            selection = {} if getattr(self, "is_singles", False) else self.branch_selection()
+            if getattr(self, "is_singles", False):
+                cfg.update(gate_coincidence_window_ns=float(self.var_window_ns.get()),
+                           gate_multiples_policy=self.var_policy.get())
             if selection:
                 from Gimntools.GimnRec.utils import GATE_ROLES
                 from Gimntools.GimnRec.utils import CRYSTAL_ROLES
