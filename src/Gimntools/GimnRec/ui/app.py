@@ -25,6 +25,7 @@ compiles).
 """
 
 import json
+from math import hypot
 import os
 import re
 import sys
@@ -51,6 +52,7 @@ matplotlib.use("TkAgg")
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 from matplotlib.figure import Figure
+from matplotlib.backend_bases import MouseButton
 
 try:
     _ALL_CMAPS = sorted(plt.colormaps())
@@ -2004,7 +2006,7 @@ class NemaPanel(ttk.Frame):
         self.plane = tk.StringVar(value="Axial")
         self.current_slice = 0
         # ferramentas de ROI
-        self.roi_shape = tk.StringVar(value="square")   # square|circle|free|move
+        self.roi_shape = tk.StringVar(value="square")
         self.side = tk.DoubleVar(value=21)
         self.radius = tk.DoubleVar(value=10)
         self.selected_roi = None
@@ -2014,6 +2016,10 @@ class NemaPanel(ttk.Frame):
         self._press = None
         self._free_pts = []
         self.current_patch = None
+        self._ruler_view = None
+        self._ruler_points = None
+        self._ruler_dragging = False
+        self._ruler_artists = None
         self._build_ui()
 
     def _build_ui(self):
@@ -2050,6 +2056,12 @@ class NemaPanel(ttk.Frame):
         ttk.Entry(rs, textvariable=self.radius, width=6).pack(side=tk.LEFT, padx=2)
         ttk.Label(gr, text="(click = fixed size; drag = variable)",
                   style="Hint.TLabel").pack(anchor="w")
+
+        ruler = ttk.Frame(left)
+        ruler.pack(fill=tk.X, pady=4)
+        ttk.Radiobutton(ruler, text="Régua (arraste)", variable=self.roi_shape,
+                        value="ruler").pack(side=tk.LEFT)
+        ttk.Button(ruler, text="Limpar", command=self._clear_ruler).pack(side=tk.RIGHT)
 
         self.ctrl = ImageControls(left, self.update_image, default_cmap="gray",
                                   default_mode="volume")
@@ -2141,6 +2153,7 @@ class NemaPanel(ttk.Frame):
         self.images.pop(idx)
         self.cur = -1
         self.refresh_images()
+        self._clear_ruler()
         self.ax.clear(); self.canvas.draw()
         self.refresh_table()
 
@@ -2183,6 +2196,11 @@ class NemaPanel(ttk.Frame):
         self.slice_slider.configure(to=ms)
         if self.current_slice > ms:
             self.current_slice = ms
+        view = (self.cur, self.plane.get(), self.current_slice)
+        if self._ruler_view != view:
+            self._ruler_points = None
+            self._ruler_dragging = False
+            self._ruler_view = view
         data, _ = self.get_current_view()
         vmin, vmax = self.ctrl.clim(data, im["array"])
         self.ax.clear()
@@ -2198,6 +2216,9 @@ class NemaPanel(ttk.Frame):
                 self.ax.text(cx, cy, str(i + 1), color=color, fontsize=10, weight='bold',
                              ha='center', va='center')
         self.current_patch = None
+        self._ruler_artists = None
+        if self._ruler_points is not None:
+            self._draw_ruler()
         self.canvas.draw()
 
     def on_slice_change(self, val):
@@ -2262,12 +2283,50 @@ class NemaPanel(ttk.Frame):
         thr = max(15.0, float(self.side.get()))
         return best if bestd <= thr else None
 
+    def _clear_ruler(self):
+        self._ruler_points = None
+        self._ruler_dragging = False
+        if self._ruler_artists is not None:
+            for artist in self._ruler_artists:
+                artist.remove()
+            self._ruler_artists = None
+            self.canvas.draw_idle()
+
+    def _draw_ruler(self):
+        (sx, sy), (ex, ey) = self._ruler_points
+        _, (sp_v, sp_h) = self.get_current_view()
+        distance = hypot((ex - sx) * sp_h, (ey - sy) * sp_v)
+        if self._ruler_artists is None:
+            line, = self.ax.plot([], [], color="cyan", marker="o", markersize=4,
+                                 linewidth=1.5, zorder=5)
+            label = self.ax.annotate("", (0, 0), xytext=(0, 8), textcoords="offset points",
+                                     ha="center", color="white", zorder=6,
+                                     bbox={"facecolor": "black", "alpha": 0.8, "pad": 2})
+            self._ruler_artists = line, label
+        line, label = self._ruler_artists
+        line.set_data((sx, ex), (sy, ey))
+        label.xy = ((sx + ex) / 2, (sy + ey) / 2)
+        label.set_text(f"{distance:.2f} mm")
+
+    def _extend_ruler(self, event):
+        if event.inaxes == self.ax and event.xdata is not None and event.ydata is not None:
+            self._ruler_points = self._ruler_points[0], (event.xdata, event.ydata)
+            self._draw_ruler()
+            self.canvas.draw_idle()
+
     # ---------- interaction ----------
     def on_click(self, event):
         if event.inaxes != self.ax or self.cur_image() is None:
             return
-        self._press = (event.xdata, event.ydata)
         mode = self.roi_shape.get()
+        if mode == "ruler":
+            if event.button == MouseButton.LEFT:
+                point = (event.xdata, event.ydata)
+                self._ruler_points = point, point
+                self._ruler_dragging = True
+                self._extend_ruler(event)
+            return
+        self._press = (event.xdata, event.ydata)
         if mode == "move":
             self.selected_roi = self._pick_roi(event.xdata, event.ydata)
             self._moving = self.selected_roi is not None
@@ -2278,6 +2337,9 @@ class NemaPanel(ttk.Frame):
         self._drawing = True
 
     def on_drag(self, event):
+        if self._ruler_dragging:
+            self._extend_ruler(event)
+            return
         if event.inaxes != self.ax or self.cur_image() is None or event.xdata is None:
             return
         mode = self.roi_shape.get()
@@ -2304,6 +2366,11 @@ class NemaPanel(ttk.Frame):
             self.create_temp_patch("free", {"points": self._free_pts})
 
     def on_release(self, event):
+        if self._ruler_dragging:
+            if event.button == MouseButton.LEFT:
+                self._ruler_dragging = False
+                self._extend_ruler(event)
+            return
         mode = self.roi_shape.get()
         if mode == "move":
             if self._moving and self.selected_roi is not None:
