@@ -192,27 +192,41 @@ simulation geometry. Discover options with `reconstruct_gate --help`.
 
 ### GATE 9.x and GATE 10 ROOT files
 
-Both GATE versions are read from the `Coincidences` tree. GATE 9.x names
-(`globalPosX1`, `runID`, `crystalID1`, `rsectorID1`, `energy1`) are used as
-they are; GATE 10 (opengate) trees written by the coincidence sorter
-(`PostPosition_X1`, `RunID1`, `TotalEnergyDeposit1`, `GlobalTime1`, …) are
-detected automatically, or selected with `detector_config["gate_version"]`
-(`"auto"`, `"9"`, `"10"`), `reconstruct_gate --gate-version` or **GATE
-version** on the GATE page. For GATE 10:
+Both GATE versions are read. Choose the coincidence tree with
+`detector_config["gate_tree"]`, `reconstruct_gate --gate-tree` or
+**Coincidence tree** on the GATE page (default `Coincidences`; GATE 10 lets the
+simulation name it, and the desktop lists the trees of the selected file and
+asks when there are several).
+
+Leaves are recognised by regular expressions, in this order:
+
+1. GATE 9.x names from the GATE 9 manual ("Data output", 4.8.4):
+   `globalPosX1…Z2`, `runID`, `energy1/2`, `crystalID1/2`, `rsectorID1/2`;
+2. GATE 10 coincidence-sorter names (opengate appends `1`/`2` to each single
+   attribute): `PostPosition_X1…Z2`, `RunID1`, `TotalEnergyDeposit1/2`
+   (`PostPosition` is preferred over `PrePosition`);
+3. close variants from user scripts (case, `_1`, `pos_x1`, `Run_ID`, …).
+
+`detector_config["gate_version"]` (`"9"`/`"10"`, CLI `--gate-version`)
+restricts the search to one version's exact names. The **Tree leaves**
+section lists every leaf of the tree with the recognised ones preselected, so
+any other naming can be chosen by hand (`detector_config["gate_branches"]` =
+`{role: leaf}` in the API). For GATE 10:
 
 - record `RunID` in the hits/singles attributes; each run (one entry of
   `sim.run_timing_intervals`) is treated as one gantry position, as `runID`
-  is in GATE 9.x;
+  is in GATE 9.x. Without a run leaf all coincidences form one position;
 - use a global-position mode (`GeneralGlobalPosition` or
-  `GateGlobalPositions`). `CrystalID` needs `crystalID`/`rsectorID`, which
-  GATE 10 trees do not have; a `DigitizerReadoutActor` can place hits at
-  crystal centres instead;
+  `GateGlobalPositions`), or map crystal and head ID leaves for `CrystalID`
+  (GATE 10 writes none by default; a `DigitizerReadoutActor` can place hits at
+  crystal centres instead);
 - positions are read as Geant4 world coordinates in mm, and list-mode
   energies follow the selected unit (MeV by default).
 
-The GATE 10 mapping follows the opengate coincidence sorter source and has
+The GATE 10 recognition follows the opengate coincidence-sorter source and has
 been checked with synthetic trees only; confirm it with your own GATE 10
 output before relying on it.
+
 ## Command line: PETSYS
 
 ```bash
