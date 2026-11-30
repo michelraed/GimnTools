@@ -534,9 +534,14 @@ class GatePanel(_AcquisitionPage):
             for w in validate_detector_config(dict(cfg), "gate"):
                 self.app.log(f"[WARNING] {w}")
             acquisition = {}
-            sino, _ = coincidence_to_lor(spec["path"], cfg, angles, get_default_parameters("gate"),
-                                         rsectors=rsec, verbose=True, geometry_out=acquisition,
-                                         workers=spec["workers"])
+            import warnings
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                sino, _ = coincidence_to_lor(spec["path"], cfg, angles, get_default_parameters("gate"),
+                                             rsectors=rsec, verbose=True, geometry_out=acquisition,
+                                             workers=spec["workers"])
+            for warning in caught:
+                self.app.log(f"[WARNING] {warning.message}")
             self.app.log(f"[GATE] {acquisition['observed_count']} runs detected in ROOT "
                          f"(rotation plan: {cfg['rotation_angles']} positions)")
             if spec["interpolate"]:

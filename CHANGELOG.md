@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **New:** warning (also in the desktop log) when `process_as='GeneralGlobalPosition'` is used with hits that keep the same transaxial direction in every run, i.e. detector-frame positions that this mode does not rotate. Found with a user GATE 10 file (fixed heads, object rotating about z): GeneralGlobalPosition filled 40 of 180 angle bins and gave a wrong image, while GateGlobalPositions with `rotate_along='z'` gave two compact sources at about ±7.3 mm.
+
 - **Changed:** singles trees are recognised by regular expressions like coincidence trees, so GATE 9.x `Singles` (`globalPosX`, `time` in s, `energy`, `runID`, `crystalID`, `rsectorID`) and variant names are paired as well as GATE 10 singles (`PostPosition_X`, `GlobalTime` in ns). The window is converted to the recognised time unit (override with `gate_time_unit`); GATE 9.x crystal and sector IDs pass through to the CrystalID mode and identify the volume for same-volume rejection.
 
 - **New:** GATE 10 position leaves named `PostPosition1_X` (hit number before the axis, as in GATE 10 files seen in practice) are recognised. Singles sorting gains opengate's `min_transaxial_distance` (`gate_min_transaxial_distance_mm`, `--min-transaxial-distance-mm`, **Min transaxial distance** on the GATE page) and `transaxial_plane`, which remove pairs inside one head. Checked on a user GATE 10 file (2 heads × 64 LYSO crystals, 12 positions): nearest-crystal assignment matched the GATE volume copy numbers for 100 % of hits, and singles sorted with a 4 ns window and a 40 mm cut gave 20 815 coincidences against 20 824 in the file's coincidence tree.

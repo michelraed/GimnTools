@@ -405,3 +405,24 @@ def test_singles_leaves_with_variant_names():
                       "run": "Run_ID", "volume": "UniqueVolumeID"} and unit == "ns"
     assert is_singles_tree(names)
     assert not is_singles_tree([f"PostPosition{h}_{a}" for a in "XYZ" for h in (1, 2)] + ["GlobalTime1"])
+
+
+def test_general_global_position_warns_for_detector_frame_hits(tmp_path):
+    import warnings
+    from scipy.spatial.transform import Rotation
+    e = events(400)
+    write_gate10(tmp_path / "detector_frame.root", e)               # heads fixed at x = +-37 mm in every run
+    with pytest.warns(UserWarning, match="detector-frame"):
+        sinogram(tmp_path / "detector_frame.root", config(process_as="GeneralGlobalPosition"))
+    # Same hits turned with the object (15 deg per run about y): no warning.
+    turned = dict(e)
+    for hit in (0, 1):
+        xyz = np.column_stack([e["x"][hit], e["y"][hit], e["z"][hit]])
+        xyz = Rotation.from_euler("y", 15.0 * e["run"][:, None], degrees=True).apply(xyz)
+        for k, axis in enumerate("xyz"):
+            turned[axis] = turned[axis].copy() if turned[axis] is e[axis] else turned[axis]
+            turned[axis][hit] = xyz[:, k]
+    write_gate10(tmp_path / "object_frame.root", turned)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        sinogram(tmp_path / "object_frame.root", config(process_as="GeneralGlobalPosition"))

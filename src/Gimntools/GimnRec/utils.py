@@ -477,6 +477,23 @@ def _gate_centers(space, cfg, rsectors):
             for sector, name in rsectors.items() if name in space.detectors}
 
 
+def _detector_frame_spread_deg(data, space):
+    """Spread (deg) across runs of the mean transaxial direction of the hits.
+
+    Hits on fixed heads keep the same direction in every run (spread ~0);
+    hits stored in a frame that turns with the object move by the gantry step.
+    The angle is doubled so the two opposite heads count as one direction.
+    """
+    plane = space._PLANE_AXES[space.rotate_along]
+    names = "XYZ"
+    a = np.r_[[np.asarray(data[f"globalPos{names[plane[0]]}{h}"], dtype=float) for h in (1, 2)]].ravel()
+    b = np.r_[[np.asarray(data[f"globalPos{names[plane[1]]}{h}"], dtype=float) for h in (1, 2)]].ravel()
+    runs = np.r_[data["runID"], data["runID"]]
+    phase = np.exp(2j * np.arctan2(b, a))
+    means = np.array([np.angle(phase[runs == r].mean()) for r in np.unique(runs)])
+    return float(np.degrees(np.ptp(np.unwrap(means)) / 2))
+
+
 def _crystal_ids_from_positions(data, space, cfg, rsectors):
     """Assign each hit to the nearest crystal centre (CrystalID mode for trees without crystal IDs).
 
@@ -642,6 +659,16 @@ def coincidence_to_lor(file_name, detector_config, detectors_angles, parameters,
         with up.open(file_name) as root:
             tree = root[gate_tree_name(root, detector_config)]
             c = read_gate_coincidences(tree, parameters, detector_config)
+        runs = np.unique(c["runID"]) if len(c.get("runID", ())) else ()
+        if detector_config["process_as"] == "GeneralGlobalPosition" and len(runs) > 1:
+            step = 360.0 / float(detector_config["rotation_angles"]) / float(detector_config["detNum"])
+            spread = _detector_frame_spread_deg(c, PETSYS)
+            if spread < 0.5 * step * (len(runs) - 1):
+                warnings.warn(
+                    f"process_as='GeneralGlobalPosition' expects positions that turn with the object, but the "
+                    f"hits keep the same direction in all {len(runs)} runs (spread {spread:.1f} deg, expected about "
+                    f"{step * (len(runs) - 1):.0f} deg): they look like detector-frame positions, which this mode "
+                    "does not rotate. Use 'GateGlobalPositions' or 'CrystalID'", UserWarning, stacklevel=2)
         if detector_config["process_as"] == "CrystalID" and "crystalID1" not in c:
             c.update(_crystal_ids_from_positions(c, PETSYS, detector_config, rsectors))
         if detector_config["process_as"] in ("GateGlobalPositions","PaulGlobalPosition","GeneralGlobalPosition"):
