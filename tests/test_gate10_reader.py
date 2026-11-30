@@ -177,3 +177,30 @@ def test_explicit_leaf_selection_reads_any_naming(tmp_path):
     with pytest.raises(ValueError, match="every hit position"):
         sinogram(tmp_path / "custom.root", config(gate_tree="coincidencias_coinc",
                                                   gate_branches={"globalPosX1": "hit1_x"}))
+
+
+def test_crystal_id_mode_with_user_named_leaves(tmp_path):
+    from test_detector_response import setup_geometry, write_root
+
+    write_root(tmp_path / "g9.root", "GATE")                 # GATE 9.x CrystalID tree
+    cfg, detector_angles, mapping = setup_geometry("GATE")
+    with uproot.open(tmp_path / "g9.root") as root:
+        data = root["Coincidences"].arrays(library="np")
+    rename = {"crystalID1": "cristal_1", "crystalID2": "cristal_2", "rsectorID1": "cabeca_1",
+              "rsectorID2": "cabeca_2", "runID": "posicao"}
+    with uproot.recreate(tmp_path / "custom.root") as root:   # crystal IDs only, no positions
+        root["coincidencias_coinc"] = {new: data[old] for old, new in rename.items()}
+
+    def build(path, **extra):
+        sino, _ = coincidence_to_lor(path, dict(cfg, **extra), detector_angles, get_default_parameters("GATE"),
+                                     rsectors=mapping, workers=1)
+        return sino
+
+    expected = build(tmp_path / "g9.root")
+    selection = {old: new for old, new in rename.items()}
+    got = build(tmp_path / "custom.root", gate_tree="coincidencias_coinc", gate_branches=selection)
+    np.testing.assert_array_equal(got, expected)
+    assert expected.sum() == 96
+    with pytest.raises(ValueError, match="rsectorID2"):
+        build(tmp_path / "custom.root", gate_tree="coincidencias_coinc",
+              gate_branches={k: v for k, v in selection.items() if k != "rsectorID2"})

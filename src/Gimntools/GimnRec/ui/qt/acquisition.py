@@ -478,7 +478,10 @@ class GatePanel(_AcquisitionPage):
             selection = self.branch_selection()
             if selection:
                 from Gimntools.GimnRec.utils import GATE_ROLES
-                missing = [GATE_ROLES[r] for r in self.leaf_vars if r.startswith("globalPos") and r not in selection]
+                from Gimntools.GimnRec.utils import CRYSTAL_ROLES
+                crystal = cfg.get("process_as") == "CrystalID"
+                needed = CRYSTAL_ROLES if crystal else [r for r in self.leaf_vars if r.startswith("globalPos")]
+                missing = [GATE_ROLES[r] for r in needed if r not in selection]
                 if missing:
                     messagebox.showwarning("Leaves missing", "Choose a leaf for: " + ", ".join(missing), parent=self)
                     return

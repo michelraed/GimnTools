@@ -185,7 +185,12 @@ GATE_ROLES = {
     "runID": "Gantry position (run ID)",
     "edep1": "Hit 1 energy (list mode)",
     "edep2": "Hit 2 energy (list mode)",
+    "crystalID1": "Hit 1 crystal index (CrystalID mode)",
+    "crystalID2": "Hit 2 crystal index (CrystalID mode)",
+    "rsectorID1": "Hit 1 head / rsector ID (CrystalID mode)",
+    "rsectorID2": "Hit 2 head / rsector ID (CrystalID mode)",
 }
+CRYSTAL_ROLES = ("crystalID1", "crystalID2", "rsectorID1", "rsectorID2")
 _ROLE_CANDIDATES = {
     **{f"globalPos{a}{h}": [f"globalPos{a}{h}", f"PostPosition_{a}{h}", f"PostPosition_{a}_{h}",
                             f"PrePosition_{a}{h}", f"Position_{a}{h}", f"pos{a}{h}", f"{a.lower()}{h}"]
@@ -193,6 +198,7 @@ _ROLE_CANDIDATES = {
     "runID": ["runID", "RunID1", "RunID", "RunID_1"],
     **{f"edep{h}": [f"energy{h}", f"edep{h}", f"TotalEnergyDeposit{h}", f"TotalEnergyDeposit_{h}", f"Energy{h}"]
        for h in (1, 2)},
+    **{f"{name}{h}": [f"{name}{h}", f"{name}_{h}"] for name in ("crystalID", "rsectorID") for h in (1, 2)},
 }
 
 
@@ -224,19 +230,22 @@ def gate_branch_map(tree_keys, detector_config):
         explicit mapping is given.
     """
     keys = set(tree_keys)
-    crystal_ids = {"crystalID1", "crystalID2", "rsectorID1", "rsectorID2"}
     explicit = detector_config.get("gate_branches")
     if explicit:
         unknown = sorted(set(explicit) - set(GATE_ROLES))
         missing = sorted(leaf for leaf in explicit.values() if leaf not in keys)
         if unknown or missing:
             raise ValueError(f"Invalid GATE leaf selection: unknown roles {unknown}, leaves not in the tree {missing}")
-        positions = [role for role in GATE_ROLES if role.startswith("globalPos") and role not in explicit]
-        if positions:
-            raise ValueError(f"Select a leaf for every hit position; missing: {', '.join(positions)}")
-        if detector_config.get("process_as") == "CrystalID" and not crystal_ids <= keys:
-            raise ValueError("The CrystalID mode needs crystalID1/2 and rsectorID1/2 leaves; "
-                             "use a global-position mode for this tree")
+        if detector_config.get("process_as") == "CrystalID":
+            # Crystal centres come from the IDs; positions are not read in this mode.
+            absent = [role for role in CRYSTAL_ROLES if role not in explicit and role not in keys]
+            if absent:
+                raise ValueError(f"The CrystalID mode needs a leaf for {', '.join(absent)}; "
+                                 "select them or use a global-position mode")
+        else:
+            positions = [role for role in GATE_ROLES if role.startswith("globalPos") and role not in explicit]
+            if positions:
+                raise ValueError(f"Select a leaf for every hit position; missing: {', '.join(positions)}")
         return {role: leaf for role, leaf in explicit.items() if role != leaf}
     version = str(detector_config.get("gate_version", "auto")).strip().lower()
     if version == "auto":
@@ -282,7 +291,7 @@ def read_gate_coincidences(tree, branches, detector_config):
     keys = set(tree.keys())
     names = gate_branch_map(keys, detector_config)
     wanted = branches
-    if names:   # crystalID/rsectorID may not exist; they only serve the CrystalID mode
+    if names or detector_config.get("gate_branches"):   # read only leaves that exist or were mapped
         branches = [b for b in branches if b in names or b in keys]
     data = tree.arrays([names.get(b, b) for b in branches], library="np")
     result = {b: data[names.get(b, b)] for b in branches}

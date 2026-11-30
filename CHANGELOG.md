@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **New:** the CrystalID mode works with user-named leaves: **Tree leaves** also offers crystal index and head/rsector ID for each hit (`crystalID1/2`, `rsectorID1/2` roles). In CrystalID mode those four are required and positions are not read. GATE 10's own volume identifier (`PreStepUniqueVolumeID`, a string) is not parsed, because its format is not documented.
+
 - **New:** GATE 10 (opengate) `Coincidences` trees are read alongside GATE 9.x (`detector_config["gate_version"]` = `auto`/`9`/`10`; `reconstruct_gate --gate-version`; GATE version on the desktop GATE page). `PostPosition_*1/2` map to `globalPos*1/2`, `RunID1` to `runID` and `TotalEnergyDeposit1/2` to the list-mode energies. The `CrystalID` mode is refused for GATE 10 (no crystal/sector IDs) and a missing `RunID1` gives an explanation. Verified with synthetic trees (same sinogram and list mode as the GATE 9.x equivalent); not yet with real GATE 10 output.
 
 ## 2.2.0 — 2026-11-29
