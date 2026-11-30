@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **New:** GATE 10 position leaves named `PostPosition1_X` (hit number before the axis, as in GATE 10 files seen in practice) are recognised. Singles sorting gains opengate's `min_transaxial_distance` (`gate_min_transaxial_distance_mm`, `--min-transaxial-distance-mm`, **Min transaxial distance** on the GATE page) and `transaxial_plane`, which remove pairs inside one head. Checked on a user GATE 10 file (2 heads × 64 LYSO crystals, 12 positions): nearest-crystal assignment matched the GATE volume copy numbers for 100 % of hits, and singles sorted with a 4 ns window and a 40 mm cut gave 20 815 coincidences against 20 824 in the file's coincidence tree.
+
 - **New:** the CrystalID mode accepts GATE 10 trees without crystal IDs (singles or coincidences): each hit is assigned to the nearest crystal centre of the configured geometry. The frame of the positions (detector frame or rotating with the gantry, ± pose) is not stored in the file, so the one with the smallest median distance is used and logged; a median distance larger than the crystal depth/pitch bound raises an error.
 
 - **New:** GATE 10 singles trees (one single per row) are paired into coincidences inside GimnTools, following opengate's CoincidenceSorter with `multi_window=True`: time-sorted singles, a window opened by every single, same-volume pairs rejected (and same-run required). Window in ns (**Coincidence window**, `--coincidence-window-ns`, `gate_coincidence_window_ns`); policies `TakeAllGoods` and `RemoveMultiples`. Transaxial/axial cuts and the other opengate policies are not implemented.

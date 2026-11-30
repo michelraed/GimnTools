@@ -106,7 +106,7 @@ class Workspace:
         self.session.watch("files", paths, defaults=legacy if isinstance(legacy, dict) else None)
 
         panels = {
-            "gate": (self.gate, "var_interp var_gnorm var_ndist var_asigma var_sino_threads var_name var_window_ns var_policy"),
+            "gate": (self.gate, "var_interp var_gnorm var_ndist var_asigma var_sino_threads var_name var_window_ns var_policy var_min_transaxial var_plane"),
             "petsys": (self.petsys, "var_apply_corr var_gnorm var_bg_scale var_ndist var_asigma var_sino_threads var_name"),
             "sinogram": (self.sino_panel, "var_click"),
             "volume": (self.recon_panel, "var_recon_name var_fmt"),

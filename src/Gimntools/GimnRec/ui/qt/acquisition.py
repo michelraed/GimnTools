@@ -394,6 +394,13 @@ class GatePanel(_AcquisitionPage):
         self.singles.combo("Multiples policy", self.var_policy, list(SINGLES_POLICIES),
                            tooltip="TakeAllGoods keeps every good pair (GATE 10 default); "
                                    "RemoveMultiples keeps only windows with a single pair")
+        self.var_min_transaxial = Var(0.0)
+        self.var_plane = Var("XY")
+        self.singles.spin("Min transaxial distance", self.var_min_transaxial, 0.0, 1000.0, step=1.0, decimals=1,
+                          suffix="mm", tooltip="opengate min_transaxial_distance; 0 disables it. A value between "
+                                               "the largest in-head and the smallest head-to-head distance "
+                                               "removes pairs inside one head")
+        self.singles.combo("Transaxial plane", self.var_plane, ["XY", "YZ", "XZ"])
         self.singles.hide()
         self.var_tree.trace_add("write", self._refresh_leaves)
         files.spin("Threads", self.var_sino_threads, 0, 16, tooltip="0 chooses automatically (up to four)")
@@ -495,7 +502,9 @@ class GatePanel(_AcquisitionPage):
             selection = {} if getattr(self, "is_singles", False) else self.branch_selection()
             if getattr(self, "is_singles", False):
                 cfg.update(gate_coincidence_window_ns=float(self.var_window_ns.get()),
-                           gate_multiples_policy=self.var_policy.get())
+                           gate_multiples_policy=self.var_policy.get(),
+                           gate_min_transaxial_distance_mm=float(self.var_min_transaxial.get()) or None,
+                           gate_transaxial_plane=self.var_plane.get())
             if selection:
                 from Gimntools.GimnRec.utils import GATE_ROLES
                 from Gimntools.GimnRec.utils import CRYSTAL_ROLES

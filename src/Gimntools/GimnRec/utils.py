@@ -182,7 +182,8 @@ CRYSTAL_ROLES = ("crystalID1", "crystalID2", "rsectorID1", "rsectorID2")
 # GATE 9.x: Coincidences variables of the GATE 9 manual ("Data output", 4.8.4):
 #   runID, globalPosX1..Z2, energy1/2, crystalID1/2, rsectorID1/2.
 # GATE 10: opengate's coincidence sorter appends "1"/"2" to each single attribute
-#   (opengate/actors/coincidences.py): PostPosition_X1, TotalEnergyDeposit1, RunID1.
+#   (opengate/actors/coincidences.py): PostPosition_X1, TotalEnergyDeposit1, RunID1;
+#   GATE 10 files have also been seen with PostPosition1_X (number before the axis).
 # "any" patterns accept close variants from user scripts (case, "_1", pos_x1...).
 def _role_patterns():
     patterns = {}
@@ -190,7 +191,10 @@ def _role_patterns():
         for a in "XYZ":
             patterns[f"globalPos{a}{h}"] = [
                 ("9", rf"globalPos{a}{h}"), ("10", rf"PostPosition_{a}{h}"),
-                ("any", rf"(global_?)?(post_?)?pos(ition)?_?{a}_?{h}"), ("any", rf"{a}_?{h}"),
+                # GATE 10 trees seen in practice also put the hit number before the axis
+                ("10", rf"PostPosition{h}_{a}"),
+                ("any", rf"(global_?)?(post_?)?pos(ition)?_?{a}_?{h}"),
+                ("any", rf"(global_?)?(post_?)?pos(ition)?_?{h}_?{a}"), ("any", rf"{a}_?{h}"),
             ]
         patterns[f"edep{h}"] = [("9", rf"energy{h}"), ("10", rf"TotalEnergyDeposit{h}"),
                                 ("any", rf"(total_?)?(energy|edep|e)(_?deposit)?_?{h}")]
@@ -309,7 +313,8 @@ def is_singles_tree(tree_keys):
     return {"PostPosition_X", "PostPosition_Y", "PostPosition_Z", "GlobalTime"} <= set(tree_keys)
 
 
-def sort_coincidences(singles, window_ns, policy="TakeAllGoods"):
+def sort_coincidences(singles, window_ns, policy="TakeAllGoods", *, min_transaxial_distance_mm=None,
+                      transaxial_plane="XY"):
     """Pair GATE 10 singles into coincidences.
 
     Follows opengate's CoincidenceSorter with ``multi_window=True``: singles are
@@ -318,8 +323,10 @@ def sort_coincidences(singles, window_ns, policy="TakeAllGoods"):
     ``<= window_ns``. Pairs in the same volume (``PreStepUniqueVolumeID``) are
     rejected, as in opengate; pairs from different runs are rejected here as
     well because each run is a different gantry position. ``RemoveMultiples``
-    keeps only windows that contain a single pair; no transaxial/axial cuts are
-    applied (opengate's defaults are None).
+    keeps only windows that contain a single pair. ``min_transaxial_distance_mm``
+    (opengate's ``min_transaxial_distance``, measured in ``transaxial_plane``)
+    rejects closer pairs, e.g. two crystals of the same head; None disables it,
+    as in opengate. The axial-distance cut is not implemented.
 
     Parameters
     ----------
@@ -355,6 +362,12 @@ def sort_coincidences(singles, window_ns, policy="TakeAllGoods"):
         i, j = i[alone], j[alone]
     i, j = order[i], order[j]
     keep = np.ones(len(i), dtype=bool)
+    if min_transaxial_distance_mm:
+        plane = str(transaxial_plane).lower()
+        if plane not in ("xy", "yz", "xz"):
+            raise ValueError("transaxial_plane must be 'XY', 'YZ' or 'XZ'")
+        a, b = (np.asarray(singles[axis], dtype=float) for axis in plane)
+        keep &= np.hypot(a[i] - a[j], b[i] - b[j]) >= float(min_transaxial_distance_mm)
     for key, same in (("volume", False), ("run", True)):
         if key in singles:
             values = np.asarray(singles[key])
@@ -373,8 +386,10 @@ def read_gate_singles(tree, branches, detector_config):
     leaves = {key: leaf for key, leaf in SINGLES_LEAVES.items() if leaf in keys}
     data = tree.arrays(list(leaves.values()), library="np")
     singles = {key: data[leaf] for key, leaf in leaves.items()}
-    first, second = sort_coincidences(singles, float(window),
-                                      detector_config.get("gate_multiples_policy", "TakeAllGoods"))
+    first, second = sort_coincidences(
+        singles, float(window), detector_config.get("gate_multiples_policy", "TakeAllGoods"),
+        min_transaxial_distance_mm=detector_config.get("gate_min_transaxial_distance_mm"),
+        transaxial_plane=detector_config.get("gate_transaxial_plane", "XY"))
     result = {}
     for hit, rows in ((1, first), (2, second)):
         for axis in "XYZ":

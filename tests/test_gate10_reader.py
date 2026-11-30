@@ -344,3 +344,29 @@ def test_crystal_id_mode_assigns_hits_to_the_nearest_crystal(tmp_path):
         return sino
 
     np.testing.assert_array_equal(build(tmp_path / "g10.root"), build(tmp_path / "g9.root"))
+
+
+def test_hit_number_before_axis_naming_is_recognised(tmp_path):
+    """GATE 10 files seen in practice name positions PostPosition1_X (number before the axis)."""
+    e = events(80)
+    columns = {f"PostPosition{h}_{a}": e[a.lower()][h - 1] for a in "XYZ" for h in (1, 2)}
+    columns.update({f"Position{h}_{a}": e[a.lower()][h - 1] + 0.3 for a in "XYZ" for h in (1, 2)},
+                   RunID1=e["run"], RunID2=e["run"],
+                   TotalEnergyDeposit1=e["energy"][0], TotalEnergyDeposit2=e["energy"][1])
+    with uproot.recreate(tmp_path / "pet.root") as root:
+        root["coincidencias_coinc"] = columns
+    write_gate9(tmp_path / "g9.root", e)
+    got, _ = sinogram(tmp_path / "pet.root", config(gate_tree="coincidencias_coinc"))
+    np.testing.assert_array_equal(got, sinogram(tmp_path / "g9.root", config())[0])   # PostPosition, not Position
+
+
+def test_min_transaxial_distance_removes_pairs_inside_one_head():
+    from Gimntools.GimnRec.utils import sort_coincidences
+    singles = {"time": np.array([0.0, 0.5, 1000.0, 1000.5]),
+               "x": np.array([37.0, 45.0, 37.0, -37.0]), "y": np.array([0.0, 10.0, 0.0, 0.0]),
+               "z": np.zeros(4), "volume": np.array(["a", "b", "a", "c"])}
+    assert len(sort_coincidences(singles, 4.0)[0]) == 2
+    i, j = sort_coincidences(singles, 4.0, min_transaxial_distance_mm=40.0)
+    assert list(zip(i.tolist(), j.tolist())) == [(2, 3)]
+    with pytest.raises(ValueError):
+        sort_coincidences(singles, 4.0, min_transaxial_distance_mm=40.0, transaxial_plane="AB")

@@ -57,6 +57,10 @@ def build_parser():
                    help="For a GATE 10 singles tree: coincidence window in ns used to pair the singles.")
     p.add_argument("--multiples-policy", choices=["TakeAllGoods", "RemoveMultiples"], default=None,
                    help="For a GATE 10 singles tree: policy for windows with several pairs (default TakeAllGoods).")
+    p.add_argument("--min-transaxial-distance-mm", type=float, default=None,
+                   help="For a GATE 10 singles tree: reject pairs closer than this in the transaxial plane "
+                        "(opengate min_transaxial_distance).")
+    p.add_argument("--transaxial-plane", choices=["XY", "YZ", "XZ"], default=None)
     p.add_argument("--gate-tree", default=None,
                    help="Name of the coincidence tree (default: detector_config['gate_tree'] or 'Coincidences').")
     p.add_argument("--process-as", default=None,
@@ -179,6 +183,10 @@ def main(argv=None):
         detector_config["gate_coincidence_window_ns"] = args.coincidence_window_ns
     if args.multiples_policy:
         detector_config["gate_multiples_policy"] = args.multiples_policy
+    if args.min_transaxial_distance_mm is not None:
+        detector_config["gate_min_transaxial_distance_mm"] = args.min_transaxial_distance_mm
+    if args.transaxial_plane:
+        detector_config["gate_transaxial_plane"] = args.transaxial_plane
     if args.rotate_along:
         detector_config["rotate_along"] = args.rotate_along
     if args.n_gantry_angles is not None:

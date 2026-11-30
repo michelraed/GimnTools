@@ -233,8 +233,10 @@ every single, pairs within the window taken, pairs in the same volume (and,
 here, the same run) rejected. Set the window with **Coincidence window** on the
 GATE page, `reconstruct_gate --coincidence-window-ns` or
 `detector_config["gate_coincidence_window_ns"]`; policies `TakeAllGoods`
-(GATE 10 default) and `RemoveMultiples` are available. Transaxial/axial
-distance cuts and the other opengate policies are not implemented.
+(GATE 10 default) and `RemoveMultiples` are available, and opengate's
+`min_transaxial_distance` (**Min transaxial distance**,
+`gate_min_transaxial_distance_mm`) removes pairs inside one head. The axial
+distance cut and the other opengate policies are not implemented.
 
 The GATE 10 recognition follows the opengate coincidence-sorter source and has
 been checked with synthetic trees only; confirm it with your own GATE 10
