@@ -301,16 +301,57 @@ def gate_tree_name(root, detector_config):
     return name
 
 
-# GATE 10 singles (DigitizerAdderActor output) carry one single per row.
-SINGLES_LEAVES = {"x": "PostPosition_X", "y": "PostPosition_Y", "z": "PostPosition_Z",
-                  "time": "GlobalTime", "edep": "TotalEnergyDeposit", "run": "RunID",
-                  "volume": "PreStepUniqueVolumeID"}
+# Singles trees carry one single per row: GATE 10 DigitizerAdderActor output
+# (PostPosition_X, GlobalTime [ns], TotalEnergyDeposit, RunID, PreStepUniqueVolumeID)
+# or the GATE 9.x "Singles" tree (globalPosX, time [s], energy, runID, crystalID,
+# rsectorID; GATE 9 manual, Data output 4.8.4). Same priority scheme as the
+# coincidence roles: exact GATE 10 names, exact GATE 9.x names, then variants.
+SINGLES_ROLE_PATTERNS = {
+    **{axis: [("10", rf"PostPosition_{axis.upper()}"), ("9", rf"globalPos{axis.upper()}"),
+              ("any", rf"(global_?)?(post_?)?pos(ition)?_?{axis}")] for axis in "xyz"},
+    "time": [("10", r"GlobalTime"), ("9", r"time"), ("any", r"(global_?)?time")],
+    "edep": [("10", r"TotalEnergyDeposit"), ("9", r"energy"), ("any", r"(total_?)?(energy|edep)(_?deposit)?")],
+    "run": [("10", r"RunID"), ("9", r"runID"), ("any", r"run_?id")],
+    "volume": [("10", r"PreStepUniqueVolumeID"), ("any", r"(pre_?step_?)?unique_?volume_?id")],
+    "crystal": [("9", r"crystalID"), ("any", r"crystal_?id")],
+    "sector": [("9", r"rsectorID"), ("any", r"r?sector_?id")],
+}
 SINGLES_POLICIES = ("TakeAllGoods", "RemoveMultiples")
 
 
+def guess_singles_leaves(tree_keys):
+    """Recognise singles leaves; returns ``(role -> leaf, time unit "ns" or "s")``.
+
+    GATE 10 GlobalTime is in ns (Geant4 unit); the GATE 9.x ``time`` leaf is in
+    s (GATE 9 manual, Data output). Variants are assumed to be in ns.
+    """
+    keys = list(tree_keys)
+    guess, used = {}, set()
+    for tier in ("10", "9", "any"):
+        for role, patterns in SINGLES_ROLE_PATTERNS.items():
+            if role in guess:
+                continue
+            for pattern_tier, pattern in patterns:
+                if pattern_tier != tier:
+                    continue
+                flags = 0 if pattern_tier == "9" else re.IGNORECASE   # GATE 9 'time' is lowercase
+                found = next((k for k in keys if k not in used and re.fullmatch(pattern, k, flags)), None)
+                if found:
+                    guess[role] = found
+                    used.add(found)
+                    break
+    unit = "s" if guess.get("time") == "time" else "ns"
+    return guess, unit
+
+
 def is_singles_tree(tree_keys):
-    """True for a GATE 10 singles tree (positions and time without a 1/2 suffix)."""
-    return {"PostPosition_X", "PostPosition_Y", "PostPosition_Z", "GlobalTime"} <= set(tree_keys)
+    """True when the tree has single-hit positions and time but no hit-1/hit-2 positions."""
+    keys = list(tree_keys)
+    pairs = guess_gate_branches(keys)
+    if all(f"globalPos{a}{h}" in pairs for a in "XYZ" for h in (1, 2)):
+        return False
+    singles, _ = guess_singles_leaves(keys)
+    return {"x", "y", "z", "time"} <= set(singles)
 
 
 def sort_coincidences(singles, window_ns, policy="TakeAllGoods", *, min_transaxial_distance_mm=None,
@@ -331,9 +372,9 @@ def sort_coincidences(singles, window_ns, policy="TakeAllGoods", *, min_transaxi
     Parameters
     ----------
     singles : dict
-        Arrays keyed like ``SINGLES_LEAVES`` (``x``, ``y``, ``z``, ``time`` required).
+        Arrays keyed like ``SINGLES_ROLE_PATTERNS`` (``x``, ``y``, ``z``, ``time`` required).
     window_ns : float
-        Coincidence window in ns (Geant4 time unit of GlobalTime).
+        Coincidence window in the unit of ``singles["time"]``.
     policy : {"TakeAllGoods", "RemoveMultiples"}
 
     Returns
@@ -376,26 +417,34 @@ def sort_coincidences(singles, window_ns, policy="TakeAllGoods", *, min_transaxi
 
 
 def read_gate_singles(tree, branches, detector_config):
-    """Read a GATE 10 singles tree and return coincidences under GATE 9.x branch names."""
-    keys = set(tree.keys())
+    """Read a GATE 9.x or GATE 10 singles tree and return coincidences under GATE 9.x names."""
     window = detector_config.get("gate_coincidence_window_ns")
     if window is None:
-        raise ValueError("The selected tree holds singles (PostPosition_X, GlobalTime without a 1/2 suffix). "
+        raise ValueError("The selected tree holds singles (one hit per row, no hit-1/hit-2 positions). "
                          "Set the coincidence window used to pair them (detector_config"
                          "['gate_coincidence_window_ns'], or Coincidence window on the GATE page)")
-    leaves = {key: leaf for key, leaf in SINGLES_LEAVES.items() if leaf in keys}
+    leaves, unit = guess_singles_leaves(tree.keys())
+    unit = detector_config.get("gate_time_unit", unit)
+    if unit not in ("ns", "s"):
+        raise ValueError("gate_time_unit must be 'ns' or 's'")
     data = tree.arrays(list(leaves.values()), library="np")
     singles = {key: data[leaf] for key, leaf in leaves.items()}
+    if "volume" not in singles and {"crystal", "sector"} <= set(singles):
+        # GATE 9.x singles: the crystal within its sector identifies the volume.
+        singles["volume"] = (np.asarray(singles["sector"], dtype=np.int64) * 1_000_000
+                             + np.asarray(singles["crystal"], dtype=np.int64))
     first, second = sort_coincidences(
-        singles, float(window), detector_config.get("gate_multiples_policy", "TakeAllGoods"),
+        singles, float(window) * (1e-9 if unit == "s" else 1.0),
+        detector_config.get("gate_multiples_policy", "TakeAllGoods"),
         min_transaxial_distance_mm=detector_config.get("gate_min_transaxial_distance_mm"),
         transaxial_plane=detector_config.get("gate_transaxial_plane", "XY"))
     result = {}
     for hit, rows in ((1, first), (2, second)):
         for axis in "XYZ":
             result[f"globalPos{axis}{hit}"] = np.asarray(singles[axis.lower()], dtype=float)[rows]
-        if "edep" in singles:
-            result[f"edep{hit}"] = np.asarray(singles["edep"], dtype=float)[rows]
+        for role, name in (("edep", "edep"), ("crystal", "crystalID"), ("sector", "rsectorID")):
+            if role in singles:
+                result[f"{name}{hit}"] = np.asarray(singles[role])[rows]
     result["runID"] = (np.asarray(singles["run"])[first].astype(np.int64) if "run" in singles
                        else np.zeros(len(first), dtype=np.int64))
     return {b: result[b] for b in branches if b in result}

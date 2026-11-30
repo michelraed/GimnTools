@@ -224,9 +224,11 @@ any other naming can be chosen by hand (`detector_config["gate_branches"]` =
 - positions are read as Geant4 world coordinates in mm, and list-mode
   energies follow the selected unit (MeV by default).
 
-**GATE 10 singles trees.** A tree with one single per row (DigitizerAdderActor
-output: `PostPosition_X`, `GlobalTime`, `TotalEnergyDeposit`,
-`PreStepUniqueVolumeID`, `RunID` without a `1`/`2` suffix) is paired into
+**Singles trees.** A tree with one single per row — GATE 10
+DigitizerAdderActor output (`PostPosition_X`, `GlobalTime` in ns,
+`TotalEnergyDeposit`, `PreStepUniqueVolumeID`, `RunID`), the GATE 9.x
+`Singles` tree (`globalPosX`, `time` in s, `energy`, `runID`, `crystalID`,
+`rsectorID`) or close variants, recognised by regular expressions — is paired into
 coincidences by GimnTools, following opengate's `CoincidenceSorter`
 (`multi_window=True`): singles sorted by `GlobalTime` (ns), a window opened by
 every single, pairs within the window taken, pairs in the same volume (and,

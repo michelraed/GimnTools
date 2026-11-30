@@ -370,3 +370,38 @@ def test_min_transaxial_distance_removes_pairs_inside_one_head():
     assert list(zip(i.tolist(), j.tolist())) == [(2, 3)]
     with pytest.raises(ValueError):
         sort_coincidences(singles, 4.0, min_transaxial_distance_mm=40.0, transaxial_plane="AB")
+
+
+def test_gate9_singles_tree_time_in_seconds_and_crystal_ids(tmp_path):
+    """GATE 9.x Singles (globalPosX, time [s], energy, runID, crystalID, rsectorID) are paired too."""
+    from Gimntools.GimnRec.utils import guess_singles_leaves, is_singles_tree
+    e = events(120)
+    n = len(e["run"])
+    t0 = np.arange(n) * 1e-6                          # 1 µs apart, in seconds
+    columns = {"globalPosX": np.r_[e["x"][0], e["x"][1]], "globalPosY": np.r_[e["y"][0], e["y"][1]],
+               "globalPosZ": np.r_[e["z"][0], e["z"][1]], "time": np.r_[t0, t0 + 0.2e-9],
+               "energy": np.r_[e["energy"][0], e["energy"][1]], "runID": np.r_[e["run"], e["run"]],
+               "eventID": np.r_[np.arange(n), np.arange(n)],
+               "crystalID": np.r_[np.zeros(n), np.zeros(n)].astype(int),
+               "rsectorID": np.r_[np.zeros(n), np.full(n, 15)].astype(int)}
+    with uproot.recreate(tmp_path / "singles9.root") as root:
+        root["Singles"] = columns
+    leaves, unit = guess_singles_leaves(columns)
+    assert unit == "s" and leaves["x"] == "globalPosX" and leaves["sector"] == "rsectorID"
+    assert is_singles_tree(columns)
+    write_gate9(tmp_path / "g9.root", e)
+    got, _ = sinogram(tmp_path / "singles9.root", config(gate_tree="Singles", gate_coincidence_window_ns=4.0))
+    np.testing.assert_array_equal(got, sinogram(tmp_path / "g9.root", config())[0])
+    # A 0.1 ns window is shorter than the 0.2 ns spacing: no pairs (seconds were converted correctly).
+    empty, _ = sinogram(tmp_path / "singles9.root", config(gate_tree="Singles", gate_coincidence_window_ns=0.1))
+    assert empty.sum() == 0
+
+
+def test_singles_leaves_with_variant_names():
+    from Gimntools.GimnRec.utils import guess_singles_leaves, is_singles_tree
+    names = ["Pos_X", "pos_y", "POSZ", "Time", "Edep", "Run_ID", "UniqueVolumeID"]
+    leaves, unit = guess_singles_leaves(names)
+    assert leaves == {"x": "Pos_X", "y": "pos_y", "z": "POSZ", "time": "Time", "edep": "Edep",
+                      "run": "Run_ID", "volume": "UniqueVolumeID"} and unit == "ns"
+    assert is_singles_tree(names)
+    assert not is_singles_tree([f"PostPosition{h}_{a}" for a in "XYZ" for h in (1, 2)] + ["GlobalTime1"])
