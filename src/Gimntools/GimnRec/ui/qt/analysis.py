@@ -1,11 +1,13 @@
 """Saved profiles, NEMA resolution analysis and the publication figure composer."""
 
 import os
+from math import hypot
 from types import SimpleNamespace
 
 import matplotlib
 import matplotlib.patches as patches
 import numpy as np
+from matplotlib.backend_bases import MouseButton
 from matplotlib.figure import Figure
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QFontDatabase
@@ -199,7 +201,7 @@ class NemaPanel(QWidget):
         self.images = []        # [{name, array, spacing(dx,dy,dz), rois:[...]}]
         self.cur = -1
         self.current_slice = 0
-        self.fields = SimpleNamespace(plane=Var("Axial"), roi_shape=Var("square"),   # square|circle|free|move
+        self.fields = SimpleNamespace(plane=Var("Axial"), roi_shape=Var("square"),
                                       side=Var(21.0), radius=Var(10.0))
         self.selected_roi = None
         self.pending = None
@@ -209,6 +211,10 @@ class NemaPanel(QWidget):
         self._press = None
         self._free_pts = []
         self.current_patch = None
+        self._ruler_view = None
+        self._ruler_points = None
+        self._ruler_dragging = False
+        self._ruler_artists = None
         self._build_ui()
 
     def _build_ui(self):
@@ -238,10 +244,12 @@ class NemaPanel(QWidget):
 
         tools = left.add(Section("ROI tool"))
         tools.field(None, _radios(f.roi_shape, [("Square (side)", "square"), ("Circle (radius)", "circle"),
-                                                ("Free contour", "free"), ("Move or select", "move")]))
+                                                ("Free contour", "free"), ("Move or select", "move"),
+                                                ("Ruler (drag)", "ruler")]))
         tools.spin("Square side (px)", f.side, 1.0, 2000.0, step=1.0, decimals=1)
         tools.spin("Circle radius (px)", f.radius, 1.0, 2000.0, step=1.0, decimals=1)
         tools.note("Click for a fixed-size ROI; drag for a variable one.")
+        tools.add(button("Clear ruler", self._clear_ruler))
 
         right = QVBoxLayout()
         layout.addLayout(right, 1)
@@ -350,6 +358,7 @@ class NemaPanel(QWidget):
         self.img_tree.blockSignals(True)
         self.refresh_images()
         self.img_tree.blockSignals(False)
+        self._clear_ruler()
         self.ax = None
         self.plot.empty(self.EMPTY)
         self.stats_text.clear()
@@ -397,6 +406,11 @@ class NemaPanel(QWidget):
         self.slice_slider.set_maximum(ms)
         self.slice_slider.set(self.current_slice, emit=False)
         plane = self.fields.plane.get()
+        view = (self.cur, plane, self.current_slice)
+        if self._ruler_view != view:
+            self._ruler_points = None
+            self._ruler_dragging = False
+            self._ruler_view = view
         data, _ = self.get_current_view()
         vmin, vmax = self.ctrl.clim(data, im["array"])
         self.fig.clear()
@@ -412,6 +426,9 @@ class NemaPanel(QWidget):
                 self.ax.text(cx, cy, str(i + 1), color=color, fontsize=10, weight='bold',
                              ha='center', va='center')
         self.current_patch = None
+        self._ruler_artists = None
+        if self._ruler_points is not None:
+            self._draw_ruler()
         self.canvas.draw_idle()
 
     def on_slice_change(self, val):
@@ -476,12 +493,50 @@ class NemaPanel(QWidget):
         thr = max(15.0, float(self.fields.side.get()))
         return best if bestd <= thr else None
 
+    def _clear_ruler(self):
+        self._ruler_points = None
+        self._ruler_dragging = False
+        if self._ruler_artists is not None:
+            for artist in self._ruler_artists:
+                artist.remove()
+            self._ruler_artists = None
+            self.canvas.draw_idle()
+
+    def _draw_ruler(self):
+        (sx, sy), (ex, ey) = self._ruler_points
+        _, (sp_v, sp_h) = self.get_current_view()
+        distance = hypot((ex - sx) * sp_h, (ey - sy) * sp_v)
+        if self._ruler_artists is None:
+            line, = self.ax.plot([], [], color="cyan", marker="o", markersize=4,
+                                 linewidth=1.5, zorder=5)
+            label = self.ax.annotate("", (0, 0), xytext=(0, 8), textcoords="offset points",
+                                     ha="center", color="white", zorder=6,
+                                     bbox={"facecolor": "black", "alpha": 0.8, "pad": 2})
+            self._ruler_artists = line, label
+        line, label = self._ruler_artists
+        line.set_data((sx, ex), (sy, ey))
+        label.xy = ((sx + ex) / 2, (sy + ey) / 2)
+        label.set_text(f"{distance:.2f} mm")
+
+    def _extend_ruler(self, event):
+        if event.inaxes == self.ax and event.xdata is not None and event.ydata is not None:
+            self._ruler_points = self._ruler_points[0], (event.xdata, event.ydata)
+            self._draw_ruler()
+            self.canvas.draw_idle()
+
     # ---------- interaction ----------
     def on_click(self, event):
         if self.ax is None or event.inaxes != self.ax or self.cur_image() is None:
             return
-        self._press = (event.xdata, event.ydata)
         mode = self.fields.roi_shape.get()
+        if mode == "ruler":
+            if event.button == MouseButton.LEFT and event.xdata is not None and event.ydata is not None:
+                point = (event.xdata, event.ydata)
+                self._ruler_points = point, point
+                self._ruler_dragging = True
+                self._extend_ruler(event)
+            return
+        self._press = (event.xdata, event.ydata)
         if mode == "move":
             self.selected_roi = self._pick_roi(event.xdata, event.ydata)
             self._moving = self.selected_roi is not None
@@ -492,6 +547,9 @@ class NemaPanel(QWidget):
         self._drawing = True
 
     def on_drag(self, event):
+        if self._ruler_dragging:
+            self._extend_ruler(event)
+            return
         if self.ax is None or event.inaxes != self.ax or self.cur_image() is None or event.xdata is None:
             return
         mode = self.fields.roi_shape.get()
@@ -518,6 +576,11 @@ class NemaPanel(QWidget):
             self.create_temp_patch("free", {"points": self._free_pts})
 
     def on_release(self, event):
+        if self._ruler_dragging:
+            if event.button == MouseButton.LEFT:
+                self._ruler_dragging = False
+                self._extend_ruler(event)
+            return
         mode = self.fields.roi_shape.get()
         if mode == "move":
             if self._moving and self.selected_roi is not None:
