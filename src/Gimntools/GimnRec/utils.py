@@ -16,6 +16,7 @@ from Gimntools.GimnRec.systemSpace import DetectorReference, systemSpace
 import numpy as np
 import pandas as pd
 import os
+import re
 import warnings
 
 
@@ -165,20 +166,6 @@ def _petsys_sinogram(data, space, config, rsectors, workers, return_events):
     return _collect_lor_chunks(processor, space.sinogram, total, workers, return_events)
 
 
-# GATE 10 (opengate) coincidence sorter: each single's columns get a "1"/"2"
-# suffix in the "Coincidences" tree (opengate/actors/coincidences.py), e.g.
-# PostPosition_X1, TotalEnergyDeposit2, RunID1. GATE 9.x writes globalPosX1,
-# energy1, runID, crystalID1, rsectorID1. Positions are Geant4 world
-# coordinates in mm in both.
-GATE10_BRANCHES = {
-    **{f"globalPos{axis}{hit}": f"PostPosition_{axis}{hit}" for axis in "XYZ" for hit in (1, 2)},
-    "edep1": "TotalEnergyDeposit1", "edep2": "TotalEnergyDeposit2",
-    "time1": "GlobalTime1", "time2": "GlobalTime2",
-    "eventID1": "EventID1", "eventID2": "EventID2",
-    "runID": "RunID1",
-}
-
-
 # Data the GATE readers need, under their GATE 9.x names, with a label for the desktop.
 GATE_ROLES = {
     **{f"globalPos{axis}{hit}": f"Hit {hit} {axis.lower()} (mm)" for hit in (1, 2) for axis in "XYZ"},
@@ -191,25 +178,55 @@ GATE_ROLES = {
     "rsectorID2": "Hit 2 head / rsector ID (CrystalID mode)",
 }
 CRYSTAL_ROLES = ("crystalID1", "crystalID2", "rsectorID1", "rsectorID2")
-_ROLE_CANDIDATES = {
-    **{f"globalPos{a}{h}": [f"globalPos{a}{h}", f"PostPosition_{a}{h}", f"PostPosition_{a}_{h}",
-                            f"PrePosition_{a}{h}", f"Position_{a}{h}", f"pos{a}{h}", f"{a.lower()}{h}"]
-       for a in "XYZ" for h in (1, 2)},
-    "runID": ["runID", "RunID1", "RunID", "RunID_1"],
-    **{f"edep{h}": [f"energy{h}", f"edep{h}", f"TotalEnergyDeposit{h}", f"TotalEnergyDeposit_{h}", f"Energy{h}"]
-       for h in (1, 2)},
-    **{f"{name}{h}": [f"{name}{h}", f"{name}_{h}"] for name in ("crystalID", "rsectorID") for h in (1, 2)},
-}
+# Leaf-name patterns per role, highest priority first, as (GATE version, regex).
+# GATE 9.x: Coincidences variables of the GATE 9 manual ("Data output", 4.8.4):
+#   runID, globalPosX1..Z2, energy1/2, crystalID1/2, rsectorID1/2.
+# GATE 10: opengate's coincidence sorter appends "1"/"2" to each single attribute
+#   (opengate/actors/coincidences.py): PostPosition_X1, TotalEnergyDeposit1, RunID1.
+# "any" patterns accept close variants from user scripts (case, "_1", pos_x1...).
+def _role_patterns():
+    patterns = {}
+    for h in (1, 2):
+        for a in "XYZ":
+            patterns[f"globalPos{a}{h}"] = [
+                ("9", rf"globalPos{a}{h}"), ("10", rf"PostPosition_{a}{h}"),
+                ("any", rf"(global_?)?(post_?)?pos(ition)?_?{a}_?{h}"), ("any", rf"{a}_?{h}"),
+            ]
+        patterns[f"edep{h}"] = [("9", rf"energy{h}"), ("10", rf"TotalEnergyDeposit{h}"),
+                                ("any", rf"(total_?)?(energy|edep|e)(_?deposit)?_?{h}")]
+        patterns[f"crystalID{h}"] = [("9", rf"crystalID{h}"), ("any", rf"crystal_?id_?{h}")]
+        patterns[f"rsectorID{h}"] = [("9", rf"rsectorID{h}"), ("any", rf"r?sector_?id_?{h}")]
+    patterns["runID"] = [("9", r"runID"), ("10", r"RunID1"), ("any", r"run_?id_?1?")]
+    return patterns
 
 
-def guess_gate_branches(tree_keys):
-    """Suggest a leaf for each GATE_ROLES entry (GATE 9.x, GATE 10 and close variants)."""
-    by_lower = {key.lower(): key for key in tree_keys}
-    guess = {}
-    for role, candidates in _ROLE_CANDIDATES.items():
-        found = next((by_lower[c.lower()] for c in candidates if c.lower() in by_lower), None)
-        if found:
-            guess[role] = found
+GATE_ROLE_PATTERNS = _role_patterns()
+
+
+def guess_gate_branches(tree_keys, version="auto"):
+    """Recognise the leaf for each GATE_ROLES entry with GATE_ROLE_PATTERNS.
+
+    ``version`` "9" or "10" restricts the search to that version's exact
+    names; "auto" tries GATE 9.x, then GATE 10, then the variants. Matching
+    is case-insensitive and anchored to the whole leaf name.
+    """
+    keys = list(tree_keys)
+    allowed = {"auto": ("9", "10", "any"), "9": ("9",), "9.2": ("9",), "10": ("10",)}.get(str(version).lower())
+    if allowed is None:
+        raise ValueError(f"gate_version must be 'auto', '9' or '10', not {version!r}")
+    guess, used = {}, set()
+    for tier in allowed:   # exact names of a version win over variants
+        for role, patterns in GATE_ROLE_PATTERNS.items():
+            if role in guess:
+                continue
+            for pattern_tier, pattern in patterns:
+                if pattern_tier != tier:
+                    continue
+                found = next((k for k in keys if k not in used and re.fullmatch(pattern, k, re.IGNORECASE)), None)
+                if found:
+                    guess[role] = found
+                    used.add(found)
+                    break
     return guess
 
 
@@ -217,10 +234,10 @@ def gate_branch_map(tree_keys, detector_config):
     """Map GATE 9.x branch names to the leaves present in a GATE coincidence tree.
 
     ``detector_config["gate_branches"]`` (``{role: leaf}``, roles in
-    ``GATE_ROLES``) states the leaves explicitly. Otherwise
-    ``detector_config["gate_version"]`` may be ``"auto"`` (default), ``"9"``
-    or ``"10"``; auto picks GATE 10 when ``PostPosition_X1`` exists and
-    ``globalPosX1`` does not. GATE 9.x returns an empty map (names unchanged).
+    ``GATE_ROLES``) states the leaves explicitly. Otherwise the leaves are
+    recognised with ``guess_gate_branches`` (regular expressions for GATE 9.x,
+    GATE 10 and close variants; ``detector_config["gate_version"]`` "9" or
+    "10" restricts it). A GATE 9.x tree returns an empty map (names unchanged).
 
     Raises
     ------
@@ -247,22 +264,24 @@ def gate_branch_map(tree_keys, detector_config):
             if positions:
                 raise ValueError(f"Select a leaf for every hit position; missing: {', '.join(positions)}")
         return {role: leaf for role, leaf in explicit.items() if role != leaf}
-    version = str(detector_config.get("gate_version", "auto")).strip().lower()
-    if version == "auto":
-        version = "10" if "PostPosition_X1" in keys and "globalPosX1" not in keys else "9"
-    if version in ("9", "9.2"):
-        return {}
-    if version != "10":
-        raise ValueError(f"gate_version must be 'auto', '9' or '10', not {version!r}")
+    guess = guess_gate_branches(keys, str(detector_config.get("gate_version", "auto")).strip())
     if detector_config.get("process_as") == "CrystalID":
-        raise ValueError("GATE 10 coincidences carry no crystalID/rsectorID branches. Use process_as "
-                         "'GeneralGlobalPosition' or 'GateGlobalPositions' (a DigitizerReadoutActor can "
-                         "place hits at crystal centres)")
-    if "RunID1" not in keys:
-        raise ValueError("The GATE 10 Coincidences tree has no RunID1 branch. Add 'RunID' to the "
-                         "attributes of the hits/singles actors so each gantry position (one run per "
+        absent = [role for role in CRYSTAL_ROLES if role not in guess]
+        if absent:
+            raise ValueError(f"The CrystalID mode needs crystal and head IDs (crystalID1/2, rsectorID1/2); "
+                             f"none recognised for {', '.join(absent)}. GATE 10 coincidences carry no such "
+                             "leaves: select them under Tree leaves, or use 'GeneralGlobalPosition' / "
+                             "'GateGlobalPositions' (a DigitizerReadoutActor can place hits at crystal centres)")
+    else:
+        positions = [role for role in GATE_ROLES if role.startswith("globalPos") and role not in guess]
+        if positions:
+            raise ValueError(f"No leaf recognised for {', '.join(positions)} (expected GATE 9.x globalPosX1… "
+                             "or GATE 10 PostPosition_X1…); select the leaves explicitly")
+    if "runID" not in guess and int(detector_config.get("rotation_angles", 1) or 1) > 1:
+        raise ValueError("No run-ID leaf recognised (GATE 9.x runID, GATE 10 RunID1). In GATE 10 add 'RunID' "
+                         "to the attributes of the hits/singles actors so each gantry position (one run per "
                          "sim.run_timing_intervals entry) can be identified, or select the leaves explicitly")
-    return {old: new for old, new in GATE10_BRANCHES.items() if new in keys}
+    return {role: leaf for role, leaf in guess.items() if role != leaf}
 
 
 def root_trees(root):

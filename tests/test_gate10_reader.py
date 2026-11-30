@@ -79,7 +79,8 @@ def test_gate_version_selection_and_errors(tmp_path):
     with uproot.open(tmp_path / "g10.root") as root:
         keys = root["Coincidences"].keys()
     assert gate_branch_map(keys, config())["runID"] == "RunID1"
-    assert gate_branch_map(["globalPosX1", "runID"], config()) == {}
+    gate9 = [f"globalPos{a}{h}" for a in "XYZ" for h in (1, 2)] + ["runID"]
+    assert gate_branch_map(gate9, config()) == {}
     with pytest.raises(Exception):                      # forced 9.x names are absent
         sinogram(tmp_path / "g10.root", config(gate_version="9"))
     with pytest.raises(ValueError, match="crystalID"):
@@ -204,3 +205,54 @@ def test_crystal_id_mode_with_user_named_leaves(tmp_path):
     with pytest.raises(ValueError, match="rsectorID2"):
         build(tmp_path / "custom.root", gate_tree="coincidencias_coinc",
               gate_branches={k: v for k, v in selection.items() if k != "rsectorID2"})
+
+
+GATE9_MANUAL = (   # GATE 9 manual, "Data output" 4.8.4, Coincidences variables
+    "runID eventID1 eventID2 sourceID1 sourceID2 sourcePosX1 sourcePosX2 sourcePosY1 sourcePosY2 sourcePosZ1 "
+    "sourcePosZ2 rotationAngle axialPos globalPosX1 globalPosX2 globalPosY1 globalPosY2 globalPosZ1 globalPosZ2 "
+    "time1 time2 energy1 energy2 comptVolName1 comptVolName2 RayleighVolName1 RayleighVolName2 comptonPhantom1 "
+    "comptonPhantom2 comptonCrystal1 comptonCrystal2 RayleighPhantom1 RayleighPhantom2 RayleighCrystal1 "
+    "RayleighCrystal2 gantryID1 rsectorID1 moduleID1 submoduleID1 crystalID1 layerID1 gantryID2 rsectorID2 "
+    "moduleID2 submoduleID2 crystalID2 layerID2 sinogramTheta sinogramS").split()
+GATE10_SORTER = [f"{name}{h}" for h in (1, 2) for name in (       # opengate coincidence sorter output
+    "EventID", "GlobalTime", "PreStepUniqueVolumeID", "TotalEnergyDeposit", "RunID", "TrackID",
+    "PrePosition_X", "PrePosition_Y", "PrePosition_Z", "PostPosition_X", "PostPosition_Y", "PostPosition_Z")]
+
+
+def test_regex_recognises_the_gate9_manual_leaves():
+    from Gimntools.GimnRec.utils import GATE_ROLES, guess_gate_branches
+    guess = guess_gate_branches(GATE9_MANUAL)
+    assert guess == {role: role.replace("edep", "energy") for role in GATE_ROLES}
+
+
+def test_regex_prefers_post_positions_in_gate10_output():
+    from Gimntools.GimnRec.utils import guess_gate_branches
+    guess = guess_gate_branches(GATE10_SORTER)
+    assert {guess[f"globalPos{a}{h}"] for a in "XYZ" for h in (1, 2)} == {
+        f"PostPosition_{a}{h}" for a in "XYZ" for h in (1, 2)}
+    assert guess["runID"] == "RunID1" and guess["edep2"] == "TotalEnergyDeposit2"
+    assert "crystalID1" not in guess
+    assert guess_gate_branches(GATE10_SORTER, "9") == {}
+    assert guess_gate_branches(GATE9_MANUAL, "10") == {}
+
+
+def test_regex_accepts_close_variants():
+    from Gimntools.GimnRec.utils import guess_gate_branches
+    names = ["pos_x_1", "POS_Y_1", "posZ1", "PostPositionX2", "global_pos_y_2", "z_2", "Run_ID",
+             "edep_1", "Energy2", "crystal_id_1", "CrystalID_2", "sector_id_1", "RSectorID2"]
+    guess = guess_gate_branches(names)
+    assert guess["globalPosX1"] == "pos_x_1" and guess["globalPosY1"] == "POS_Y_1"
+    assert guess["globalPosX2"] == "PostPositionX2" and guess["globalPosZ2"] == "z_2"
+    assert guess["runID"] == "Run_ID" and guess["edep1"] == "edep_1" and guess["edep2"] == "Energy2"
+    assert guess["crystalID2"] == "CrystalID_2" and guess["rsectorID1"] == "sector_id_1"
+
+
+def test_auto_reads_user_named_leaves_without_explicit_selection(tmp_path):
+    e = events(60)
+    columns = {f"pos_{a.lower()}_{h}": e[a.lower()][h - 1] for a in "XYZ" for h in (1, 2)}
+    columns["Run_ID"] = e["run"]
+    with uproot.recreate(tmp_path / "custom.root") as root:
+        root["coincidencias_coinc"] = columns
+    write_gate9(tmp_path / "g9.root", e)
+    got, _ = sinogram(tmp_path / "custom.root", config(gate_tree="coincidencias_coinc"))
+    np.testing.assert_array_equal(got, sinogram(tmp_path / "g9.root", config())[0])
