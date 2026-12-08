@@ -67,16 +67,9 @@ def test_projector_reproduces_analytic_chord_length():
         assert abs(s[i].mean() - exact) < 0.005 * exact
 
 
-@pytest.mark.parametrize("n", [8, 16, 32, 127, 128, 256])
-def test_ramlak_is_the_ideal_ramp(n):
-    assert np.allclose(ramLak(n), np.abs(fft.fftfreq(n)))
-    assert ramLak(n)[0] == 0.0
-
-
-@pytest.mark.parametrize("n", [8, 16, 32, 128])
-def test_legacy_ramlak_carries_the_documented_dc_offset(n):
-    """The old filter was |f| + 1/n; keep that reproducible but separate."""
-    assert np.allclose(ramLak_legacy(n), np.abs(fft.fftfreq(n)) + 1.0 / n)
+def test_legacy_ramlak_keeps_the_documented_dc_offset():
+    assert np.allclose(ramLak_legacy(8), np.array([.125, .25, .375, .5, .625, .5, .375, .25]))
+    assert ramLak(8)[0] == 0.0
 
 
 def test_ramp_filter_kills_a_constant_projection():

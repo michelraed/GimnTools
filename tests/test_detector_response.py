@@ -687,3 +687,14 @@ def test_automatic_psf_reconstructs_and_saves_the_fitted_map(window, qapp, tmp_p
         window.run_recon(p._snapshot(), "Automatic")
         window.drain()
         np.testing.assert_allclose(result["volume"], window.reconstructions[-1]["volume"])
+
+
+def test_crystal_pair_coverage_marks_unmeasured_bins_and_is_normalised():
+    from Gimntools.GimnRec.normalization import crystal_pair_coverage
+
+    cfg, det, mapping = setup_geometry("PETSYS")
+    geometry = acquisition_geometry("synthetic.root", cfg, det, mapping, "y", -np.arange(6) * 30)
+    cov = crystal_pair_coverage(geometry, (7, 42), 13.44)
+    assert cov.shape == (7, 42)
+    assert cov.max() == 1.0 and cov.min() == 0.0
+    assert np.count_nonzero(cov) == 96                # sparse discrete crystals leave most of the 294 bins unmeasured

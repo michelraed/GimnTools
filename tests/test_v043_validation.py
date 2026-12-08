@@ -245,6 +245,8 @@ def test_gate_cli_uses_raw_count_data_and_safe_npz(monkeypatch, tmp_path, method
           '--output-dir',str(out)]
     assert main(args)==0
     with np.load(out/'recon_fake.npz',allow_pickle=False) as res:
+        for key in res.files:
+            res[key]     # raises if any entry needs pickle
         np.testing.assert_allclose(res['sino_final'],sino)
         assert json.loads(str(res['geometry_json']))['n_img']==12
         for m in ('osem','mlem','fbp'):

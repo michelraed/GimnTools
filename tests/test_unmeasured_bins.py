@@ -67,14 +67,38 @@ def test_psf_kernel_variance_matches_the_requested_fwhm(fwhm_bins):
     assert np.sum(kernel * x ** 2) == pytest.approx(sigma ** 2, rel=1e-3)
 
 
-def test_psf_kernel_legacy_is_the_point_sampled_gaussian():
-    kernel = make_psf_kernel(1.5, 1.792, legacy=True)
-    s = 1.5 / 2.3548200450309493 / 1.792
-    x = np.arange(kernel.size) - kernel.size // 2
-    expected = np.exp(-0.5 * (x / s) ** 2)
-    assert np.allclose(kernel, expected / expected.sum())
+def test_psf_kernel_legacy_keeps_the_point_sampled_gaussian():
+    kernel = make_psf_kernel(2.3548200450309493, 1.0, legacy=True)   # sigma = 1 bin
+    assert kernel.size == 9 and kernel.sum() == pytest.approx(1.0)
+    assert kernel[5] / kernel[4] == pytest.approx(np.exp(-0.5), rel=1e-12)
+    assert kernel[8] / kernel[4] == pytest.approx(np.exp(-8.0), rel=1e-12)
 
 
 def test_crystal_pair_coverage_needs_acquisition_metadata():
     with pytest.raises(ValueError, match="acquisition"):
         crystal_pair_coverage(None, (15, 180), 26.88)
+
+
+@pytest.mark.parametrize("n_ang,subsets_n,order", [(20, 5, "interleaved"), (23, 4, "interleaved"),
+                                                   (20, 5, "contiguous"), (23, 4, "contiguous"), (7, 7, "interleaved")])
+def test_build_subsets_partitions_every_angle_exactly_once(n_ang, subsets_n, order):
+    from Gimntools.GimnRec.reconstructor import build_subsets
+
+    subsets = build_subsets(n_ang, subsets_n, order)
+    assert len(subsets) == subsets_n
+    assert sorted(np.concatenate(subsets).tolist()) == list(range(n_ang))
+    with pytest.raises(ValueError):
+        build_subsets(n_ang, n_ang + 1, order)
+
+
+def test_detector_config_json_round_trip_keeps_arrays(tmp_path):
+    from pathlib import Path
+    from Gimntools.GimnRec.data_loaders import load_detector_config, save_detector_config
+
+    src = Path(__file__).resolve().parents[1] / "examples/CONFIG_PETSYS/detector_config_petsys.json"
+    cfg = load_detector_config(src)
+    save_detector_config(cfg, tmp_path / "again.json")
+    again = load_detector_config(tmp_path / "again.json")
+    assert again.keys() == cfg.keys()
+    for key, value in cfg.items():
+        np.testing.assert_array_equal(again[key], value)

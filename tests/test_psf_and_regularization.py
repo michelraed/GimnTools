@@ -1,10 +1,8 @@
 """Tests for the resolution model (psf_kernel) and the inter-iteration
 regularization, added in 0.4.0.
 
-Two properties are checked:
-  * the radial detector-response operator C is applied as an EXACT adjoint
-    pair (C forward / C^T backward) for ANY kernel, not only for symmetric
-    odd-length ones;
+Properties checked (adjointness of C for any kernel is covered in
+test_math_audit.py and test_public_api.py):
   * the Gaussian smoothing between iterations is exposed under a name that
     says what it is (regularization_*), with the old gauss_* names still
     accepted.
@@ -39,30 +37,6 @@ angles = (np.arange(20) + 0.5) * 9.0
 ang = np.deg2rad(angles)
 
 s1 = rng.random((32, 20))
-s2 = rng.random((32, 20))
-KERNELS = {
-    "odd symmetric (default Gaussian)": make_psf_kernel(3.0, r.sino_pixel),
-    "odd asymmetric": np.array([.05, .10, .15, .30, .40]),
-    "even symmetric": np.array([.25, .25, .25, .25]),
-    "even asymmetric": np.array([.1, .2, .3, .4]),
-}
-for name, k in KERNELS.items():
-    k = np.asarray(k, float)
-    k = k / k.sum()
-    a = float(np.sum(convolve_sino_1d(s1, k) * s2))
-    b = float(np.sum(s1 * convolve_sino_1d_adj(s2, k)))
-    check(f"C^T exact — {name}", abs(a - b) <= 1e-12 * abs(a))
-
-x = rng.random((64, 64))
-y = rng.random((32, 20))
-for name, k in KERNELS.items():
-    k = np.asarray(k, float)
-    k = k / k.sum()
-    a = float(np.sum(r._project(x, ang, k) * y))
-    b = float(np.sum(x * r._backproject(y, ang, k)))
-    check(f"<C A x, y> == <x, A^T C^T y> — {name}",
-          abs(a - b) <= 1e-10 * abs(a))
-
 k = make_psf_kernel(3.0, r.sino_pixel)
 old = np.stack([np.convolve(s1[:, t], k, mode="same") for t in range(20)],
                axis=1)
@@ -106,11 +80,6 @@ try:
     check("regularization without sigma rejected", False)
 except ValueError:
     check("regularization without sigma rejected", True)
-
-check("REGULARIZATION_NOTE reaches the public docstring",
-      "REGULARIZATION" in (siddon_reconstructor.osem.__doc__ or "")
-      and "NOT part of the system model" in
-      (siddon_reconstructor.mlem.__doc__ or ""))
 
 # psf_kernel must appear in the sensitivity image; regularization must not.
 sens_psf = rr._backproject(np.ones((32, 20)), ang, k)

@@ -8,7 +8,7 @@ import pytest
 
 pytest.importorskip("PySide6.QtWidgets")
 
-from Gimntools.GimnRec.filters import FBP_WINDOWS, resolve_pad_length  # noqa: E402
+from Gimntools.GimnRec.filters import FBP_WINDOWS  # noqa: E402
 
 FOV, NR, NANG, NZ = 40.0, 64, 60, 2
 
@@ -78,13 +78,14 @@ def test_manual_display_limits_belong_to_the_selected_reconstruction(ui):
 
 @pytest.mark.parametrize("name", list(FBP_WINDOWS))
 def test_every_window_runs(ui, name):
-    assert np.isfinite(_run(ui, f"r_w_{name}", fbp_window=name, fbp_cutoff=0.6)["volume"]).all()
+    volume = _run(ui, f"r_w_{name}", fbp_window=name, fbp_cutoff=0.6)["volume"]
+    assert np.isfinite(volume).all() and volume.max() > 0
 
 
-@pytest.mark.parametrize("mode,factor", [("none", 1), ("none", 4), ("pow2", 2), ("exact", 3)])
-def test_every_padding_procedure_runs(ui, mode, factor):
+@pytest.mark.parametrize("mode,factor,expected", [("none", 1, 64), ("none", 4, 64), ("pow2", 2, 128), ("exact", 3, 192)])
+def test_every_padding_procedure_runs(ui, mode, factor, expected):
     rec = _run(ui, f"r_p_{mode}{factor}", fbp_pad_mode=mode, fbp_pad_factor=factor)
-    assert rec["fbp"]["pad_length"] == resolve_pad_length(NR, factor, mode)
+    assert rec["fbp"]["pad_length"] == expected
 
 
 def test_lower_cutoff_smooths_the_image(ui):
@@ -122,7 +123,7 @@ def test_cutoff_hint_reports_physical_units(ui):
     p.v["fbp_cutoff"].set(0.5)
     p.v["fbp_interp"].set("none")
     p._update_fbp_hint()
-    assert f"{0.5 / (2.0 * FOV / NR):.3f} mm" in p.lbl_cutoff.text()
+    assert "0.400 mm" in p.lbl_cutoff.text()
 
 
 def test_cutoff_hint_accounts_for_interpolation(ui):
