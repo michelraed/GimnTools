@@ -29,12 +29,12 @@ def sp(window):
 
 
 def _line_y(sp):
-    return float(np.asarray(sp._cor_line.get_ydata())[0])
+    return float(np.asarray(sp.cor_line.get_ydata())[0])
 
 
 def test_cor_starts_at_zero_with_a_line(sp):
     assert sp.var_cor.get() == 0.0
-    assert sp._cor_line is not None
+    assert sp.cor_line is not None
 
 
 def test_line_follows_the_spin_value(sp):
@@ -45,9 +45,9 @@ def test_line_follows_the_spin_value(sp):
 def test_nudge_moves_by_one_radial_bin(sp):
     assert sp.var_step.get() == pytest.approx(BW)
     sp.var_cor.set(2.5)
-    sp._nudge(+1)
+    sp.nudge(+1)
     assert sp.var_cor.get() == pytest.approx(2.5 + BW)
-    sp._nudge(-1)
+    sp.nudge(-1)
     assert sp.var_cor.get() == pytest.approx(2.5)
 
 

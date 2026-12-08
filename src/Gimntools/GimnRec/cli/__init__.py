@@ -1,6 +1,6 @@
 """Command-line entry points (``reconstruct_petsys``, ``reconstruct_gate``)."""
 
-#: The CLIs have always run 50 MLEM iterations; ``RECON_DEFAULTS["mlem_iters"]`` (100) is the API default.
+#: The CLIs have always run 50 MLEM iterations; ``PIPELINE_DEFAULTS["mlem_iters"]`` (100) is the API default.
 CLI_MLEM_ITERS = 50
 
 
@@ -20,10 +20,10 @@ def add_recon_arguments(p):
     Defaults come from ``reconstruct.RECON_DEFAULTS``; a CLI that has always used another
     value overrides it with ``parser.set_defaults``.
     """
-    from Gimntools.GimnRec.reconstruct import RECON_DEFAULTS as D
+    from Gimntools.GimnRec.reconstruct import PIPELINE_DEFAULTS, RECON_DEFAULTS as D
 
-    p.add_argument("--n-dist-out", type=int, default=D["n_dist_out"])
-    p.add_argument("--angular-sigma", type=float, default=D["angular_sigma"],
+    p.add_argument("--n-dist-out", type=int, default=PIPELINE_DEFAULTS["n_dist_out"])
+    p.add_argument("--angular-sigma", type=float, default=PIPELINE_DEFAULTS["angular_sigma"],
                    help="FBP-only angular smoothing sigma; never changes EM counts. 0 disables it.")
     p.add_argument("--n-img", type=int, default=None,
                    help="Reconstruction matrix (n-img x n-img). Defines the "

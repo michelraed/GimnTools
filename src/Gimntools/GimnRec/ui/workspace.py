@@ -3,7 +3,7 @@
 The PySide6 window mixes this class in. Panels talk to it through
 ``log``/``error``/``start_worker``/``set_sinogram``/``run_recon`` and the
 ``sinograms``/``reconstructions`` registries; workers never touch widgets and
-post results to ``_q``, which the window drains on the GUI thread.
+post results through ``post``, which the window drains on the GUI thread.
 """
 
 import json
@@ -12,13 +12,13 @@ import re
 import sys
 import threading
 import traceback
+from contextlib import contextmanager
 from pathlib import Path
-
 
 from Gimntools.GimnRec.cuda_worker import CudaWorkerError
 from Gimntools.GimnRec.reconstruct import reconstruct, sinogram_entry
 from Gimntools.GimnRec.storage import dumps
-from Gimntools.GimnRec.ui.qt.panels import PAGES
+from Gimntools.GimnRec.ui.qt.panels import FORMATS, PAGES
 
 
 def unique_name(name, existing):
@@ -49,7 +49,8 @@ class Workspace:
         self.reconstructions = []
         self.current_sino_name = None
         self._q = queue.Queue()
-        self._active_task = None
+        self._acquisition_drafts = {}
+        self.active_task = None
         self._study_generation = 0
         self.store = store
         self.session = session
@@ -60,24 +61,23 @@ class Workspace:
         self._restore_session()
 
     def shutdown(self):
-        if hasattr(self, "_acquisition_drafts"):
-            self._save_files()
+        self._save_files()
         self.iteration_panel.close_histories()
 
     def refresh_acquisition_profiles(self, profiles=None):
         if profiles is None:
             profiles = self.store.list_profiles()
-        return {fmt: getattr(self, fmt).profile.refresh(profiles) for fmt in ("gate", "petsys")}
+        return {fmt: tab.profile.refresh(profiles) for fmt, tab in self.tabs.items()}
 
     def load_acquisition_profile(self, name, *, expected=None, remember=True):
         profile = self.store.get_profile(name)
         if profile is None:
             raise ValueError(f"Profile {name!r} was not found in the database")
         fmt = str(profile.get("fmt")).strip().lower()
-        if fmt not in ("gate", "petsys") or (expected is not None and fmt != expected):
+        if fmt not in FORMATS or (expected is not None and fmt != expected):
             raise ValueError(f"Profile {name!r} has format {fmt.upper()}. Select it in its matching tab")
-        tab = getattr(self, fmt)
-        tab.cfg_form._populate(profile["detector_config"])
+        tab = self.tabs[fmt]
+        tab.cfg_form.populate(profile["detector_config"])
         tab.angles.set_data(profile["angles"], profile["rsectors"])
         if fmt == "petsys":
             tab.calibration = profile["calibration"] or None
@@ -106,7 +106,7 @@ class Workspace:
         for page in PAGES:
             panel = getattr(self, page.attr)
             groups.setdefault(page.session_group, {}).update(vars(panel.fields))
-            for group, fields in getattr(panel, "session_extra", {}).items():
+            for group, fields in panel.session_extra.items():
                 groups.setdefault(group, {}).update(fields)
         legacy = self.store.get_setting("last_files", {})
         for group, fields in groups.items():
@@ -116,13 +116,11 @@ class Workspace:
         if isinstance(batch_paths, list):
             self.listmode_panel.set_batch(path for path in batch_paths if isinstance(path, str) and Path(path).is_file())
 
-        self._acquisition_drafts = {}
-        for fmt in ("gate", "petsys"):
-            tab = getattr(self, fmt)
+        for fmt, tab in self.tabs.items():
             draft = self.session.get(f"draft.{fmt}")
             if isinstance(draft, dict) and draft.get("profile_revision") == self._profile_revisions[fmt]:
                 try:
-                    tab.cfg_form._populate(draft["config"])
+                    tab.cfg_form.populate(draft["config"])
                     tab.angles.set_data(draft["angles"], draft["rsectors"])
                     if fmt == "petsys":
                         tab.calibration = draft.get("calibration")
@@ -133,7 +131,7 @@ class Workspace:
         self.pseudo_panel.preview()
 
     def _acquisition_snapshot(self, fmt):
-        tab = getattr(self, fmt)
+        tab = self.tabs[fmt]
         try:
             draft = {
                 "profile_revision": self._profile_revisions[fmt],
@@ -154,29 +152,58 @@ class Workspace:
                 self._acquisition_drafts[fmt] = draft
         self.session.flush()
 
+    @property
+    def idle(self):
+        """True when no job runs and no result waits for the GUI thread."""
+        return self.active_task is None and self._q.empty()
+
+    @property
+    def tabs(self):
+        """The acquisition pages by format."""
+        return {fmt: getattr(self, fmt) for fmt in FORMATS}
+
+    def post(self, kind, payload=None):
+        """Queue a result for the GUI thread; ``kind`` is one of the cases of ``_handle``. Safe from workers."""
+        self._q.put((kind, payload))
+
+    @contextmanager
+    def guard(self):
+        """Report errors to the user and the log: a ValueError as its message, anything else as a traceback."""
+        try:
+            yield
+        except ValueError as exc:
+            self.log(f"[ERROR] {exc}")
+            self.error(str(exc))
+        except CudaWorkerError as exc:
+            self.error(exc)
+        except Exception:
+            detail = traceback.format_exc()
+            self.log(detail)
+            self.error(detail)
+
     def log(self, msg):
-        self._q.put(("log", msg))
+        self.post("log", msg)
 
     def error(self, msg):
         if isinstance(msg, CudaWorkerError):
             self.log(str(msg))
             print(str(msg), file=sys.stderr)
             msg = msg.args[0]
-        self._q.put(("error", msg))
+        self.post("error", msg)
 
     def start_worker(self, operation, target, *args):
         """Run one job at a time; Tk reads belong to caller, not worker."""
-        if self._active_task is not None:
-            self.log(f"[BUSY] Cannot start {operation}: {self._active_task} still running")
+        if self.active_task is not None:
+            self.log(f"[BUSY] Cannot start {operation}: {self.active_task} still running")
             return False
-        self._active_task = operation
+        self.active_task = operation
         self.set_busy(operation)
 
         def run():
             try:
                 target(*args)
             finally:
-                self._q.put(('task_done', operation))
+                self.post('task_done', operation)
         threading.Thread(target=run, daemon=True).start()
         return True
 
@@ -188,7 +215,7 @@ class Workspace:
         if threading.current_thread() is threading.main_thread():
             self._register_sinogram(entry)
         else:
-            self._q.put(("new_sinogram", entry))
+            self.post("new_sinogram", entry)
 
     def _register_sinogram(self, entry):
         count = (entry.get("acquisition") or {}).get("observed_count")
@@ -209,8 +236,8 @@ class Workspace:
         self.detector_config = entry['detector_config']
         self.sinograms.append(entry)
         self.current_sino_name = entry['name']
-        self._q.put(('sino_refresh', entry['name']))
-        self._q.put(('persist', None))
+        self.post('sino_refresh', entry['name'])
+        self.post('persist', None)
 
     def get_sinogram(self, name):
         for s in self.sinograms:
@@ -222,7 +249,7 @@ class Workspace:
         entry["name"] = unique_name(
             entry.get("name", "recon"), [r["name"] for r in self.reconstructions])
         self.reconstructions.append(entry)
-        self._q.put(("recon_list_refresh", None))
+        self.post("recon_list_refresh", None)
         return entry["name"]
 
     def _publish_reconstruction(self, generation, rec, source, method):
@@ -234,7 +261,7 @@ class Workspace:
         self.last_method = method
         self.recon_panel.current_recon = rec
         self.add_reconstruction(rec)
-        self._q.put(('vol_refresh', None))
+        self.post('vol_refresh', None)
 
     def run_recon(self, params, sino_name=None, recon_name=None, *, sweep=None):
         """Reconstruct a registered sinogram with the panel's options and publish the volume.
@@ -262,7 +289,7 @@ class Workspace:
         if threading.current_thread() is threading.main_thread():
             self._publish_reconstruction(generation, result, entry["source"], result["method"])
         else:
-            self._q.put(("reconstruction_ready", (generation, result, entry["source"], result["method"])))
+            self.post("reconstruction_ready", (generation, result, entry["source"], result["method"]))
         return None
 
     # ---- results posted by workers, handled on the GUI thread ----
@@ -280,8 +307,8 @@ class Workspace:
         elif kind == "error":
             self.show_error(payload)
         elif kind == "task_done":
-            if self._active_task == payload:
-                self._active_task = None
+            if self.active_task == payload:
+                self.active_task = None
                 self.set_busy(None)
         elif kind == "new_sinogram":
             self._register_sinogram(payload)

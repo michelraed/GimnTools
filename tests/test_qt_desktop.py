@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from Gimntools.GimnRec.reconstruct import snapshot
 
 pytest.importorskip("PySide6.QtWidgets")
 pytest.importorskip("PySide6.QtSvg")
@@ -9,7 +10,18 @@ pytest.importorskip("PySide6.QtSvg")
 from PySide6.QtCore import SignalInstance  # noqa: E402
 from PySide6.QtWidgets import QLineEdit, QWidget  # noqa: E402
 
-from Gimntools.GimnRec.ui.qt.theme import PALETTES, contrast_ratio  # noqa: E402
+from Gimntools.GimnRec.ui.qt.theme import PALETTES  # noqa: E402
+
+
+def relative_luminance(color):
+    rgb = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def contrast_ratio(a, b):
+    la, lb = sorted((relative_luminance(a), relative_luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
 
 
 @pytest.mark.parametrize("name", sorted(PALETTES))
@@ -70,7 +82,7 @@ def test_reconstruct_synthetic_sinogram_and_switch_theme(window, qapp):
     assert panel.var_sino.get() == "synthetic_point"
     panel.v["iters"].set(3)
     panel.v["subsets"].set(4)
-    window.run_recon(panel._snapshot(), "synthetic_point", "synthetic_osem")
+    window.run_recon(snapshot(panel.v), "synthetic_point", "synthetic_osem")
     window.drain()
     qapp.processEvents()
     volume = window.reconstructions[-1]["volume"]
@@ -124,8 +136,8 @@ def test_composer_layout_spacing_is_applied(window, qapp):
     from matplotlib.figure import Figure
 
     figure = Figure()
-    panel._add_column("case 1")
-    panel._add_row("image")
-    panel._build_figure(figure)
+    panel.add_column("case 1")
+    panel.add_row("image")
+    panel.build_figure(figure)
     engine_kwargs = figure.get_layout_engine().get()
     assert engine_kwargs["wspace"] == pytest.approx(0.3) and engine_kwargs["hspace"] == pytest.approx(0.2)

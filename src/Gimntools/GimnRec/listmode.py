@@ -11,7 +11,7 @@ from scipy.spatial.transform import Rotation
 from Gimntools.GimnRec.listmode_io import EVENT_COLUMNS
 from Gimntools.GimnRec.listmode_psf import ListmodePSF, prepare_listmode_psf
 from Gimntools.GimnRec.listmode_response import ListmodeAcquisition, ListmodeResponse, prepare_listmode_response
-from Gimntools.GimnRec.listmode_trace import ray_matrix, trace_3d_segments, volume_grid  # noqa: F401  (re-exported)
+from Gimntools.GimnRec.listmode_trace import ray_matrix, volume_grid
 from Gimntools.GimnRec.reconstruction_backend import reconstruction_accelerator, sparse_product
 
 

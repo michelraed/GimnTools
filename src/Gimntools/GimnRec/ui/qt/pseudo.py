@@ -12,12 +12,12 @@ from Gimntools.GimnRec.pseudo_simulator import acquisition_plan, simulate_listmo
 from Gimntools.GimnRec.root_listmode import export_root_listmode
 from Gimntools.GimnRec.ui.workspace import unique_name
 from Gimntools.GimnRec.ui.qt.core import (
-    PlotView, ScrollColumn, Section, SplitLayout, Var, bind, button, filedialog, hint, parse_numbers, row,
+    Panel, PlotView, ScrollColumn, Section, SplitLayout, Var, bind, button, filedialog, hint, parse_numbers, row,
     set_enabled,
 )
 
 
-class PseudoSimulatorPanel(QWidget):
+class PseudoSimulatorPanel(Panel):
     def __init__(self, app):
         super().__init__()
         self.app = app
@@ -48,7 +48,7 @@ class PseudoSimulatorPanel(QWidget):
         self._build_acquisition(acquisition)
         self._build_root(root)
 
-        self.use_button = button("Open in List mode", self._use, icon_name="right",
+        self.use_button = button("Open in List mode", self.use, icon_name="right",
                                  tooltip="Send the last exported NPZ to the List mode page")
         self.use_button.setEnabled(False)
         footer = QHBoxLayout()
@@ -108,7 +108,7 @@ class PseudoSimulatorPanel(QWidget):
         controls.add(bind(hint(""), self.description))
         controls.add(hint("Each step emits a new batch of back-to-back 511 keV pairs, then rotates "
                           "the source. The model includes crystal gaps and first interactions."))
-        parent.add(row(button("Simulate and save NPZ…", self._simulate, icon_name="play", primary=True), None))
+        parent.add(row(button("Simulate and save NPZ…", self.simulate, icon_name="play", primary=True), None))
 
     def _build_root(self, parent):
         f = self.fields
@@ -117,7 +117,7 @@ class PseudoSimulatorPanel(QWidget):
         edit = bind(QLineEdit(), f.root_path)
         edit.setPlaceholderText("No file selected")
         controls.field("ROOT file", row(edit, button("Browse…", self._browse_root, icon_name="open")))
-        controls.add(row(button("Use ROOT from the acquisition page", self._use_current_root,
+        controls.add(row(button("Use ROOT from the acquisition page", self.use_current_root,
                                 icon_name="import"), None))
         controls.combo("GATE input energy unit", f.gate_unit, ("MeV", "keV"))
         controls.entry("GATE angle branch", f.gate_angle_branch, placeholder="auto")
@@ -126,7 +126,7 @@ class PseudoSimulatorPanel(QWidget):
         controls.add(hint("Each ROOT supplies its own poses. In GATE files with run IDs alone, the "
                           "configured run step converts IDs to angles."))
         parent.add(row(button("Export list-mode NPZ…", self._export, icon_name="export", primary=True),
-                       button("Export multiple ROOTs…", self._export_batch, icon_name="stack"), None))
+                       button("Export multiple ROOTs…", self.export_batch, icon_name="stack"), None))
 
     def phantom(self):
         f = self.fields
@@ -177,9 +177,7 @@ class PseudoSimulatorPanel(QWidget):
                         f"{len(phantom.inserts)} inserts · background activity {phantom.background_activity:g}")
 
     def _detector_setup(self, fmt):
-        panel = getattr(self.app, fmt.lower(), None)
-        if panel is None:
-            raise ValueError("The detector setup pages are not ready yet")
+        panel = self.app.tabs[fmt.lower()]
         return panel.cfg_form.get_config(), panel.angles.get_angles(), panel.angles.get_rsectors()
 
     def _simulation_options(self):
@@ -206,7 +204,7 @@ class PseudoSimulatorPanel(QWidget):
         if path:
             self.fields.root_path.set(path)
 
-    def _use_current_root(self):
+    def use_current_root(self):
         value = self.app.gate.var_root if self.fields.root_format.get() == "GATE" else self.app.petsys.var_meas
         self.fields.root_path.set(value.get())
 
@@ -215,7 +213,7 @@ class PseudoSimulatorPanel(QWidget):
                                        initialfile=name + ".npz", defaultextension=".npz",
                                        filetypes=[("List-mode NPZ", "*.npz")])
 
-    def _simulate(self):
+    def simulate(self):
         try:
             config, angles, mapping = self._detector_setup(self.fields.geometry.get())
             phantom, options = self.phantom(), self._simulation_options()
@@ -250,7 +248,7 @@ class PseudoSimulatorPanel(QWidget):
                        gate_angle_branch=f.gate_angle_branch.get().strip() or None,
                        gate_angle_unit=f.gate_angle_unit.get())
 
-    def _export_batch(self):
+    def export_batch(self):
         selected = self.app.session.choose("pseudo.root.open", filedialog.askopenfilenames, parent=self,
                                            filetypes=[("Coincidence ROOT", "*.root")],
                                            title=f"Select {self.fields.root_format.get()} ROOT acquisitions")
@@ -297,7 +295,7 @@ class PseudoSimulatorPanel(QWidget):
                         results.append((output, metadata))
             except Exception as exc:
                 self.app.error(str(exc))
-            self.app._q.put(("pseudo_complete", (results, total, batch)))
+            self.app.post("pseudo_complete", (results, total, batch))
 
         if self.app.start_worker("list-mode generation", run):
             self.status.set(f"Generating {total} list-mode NPZ..." if batch else "Generating list-mode NPZ...")
@@ -320,7 +318,7 @@ class PseudoSimulatorPanel(QWidget):
             self.app.log(f"[List-mode export] {self.status.get()}")
         self.use_button.setEnabled(bool(outputs))
 
-    def _use(self):
+    def use(self):
         if len(self.last_outputs) > 1:
             self.app.listmode_panel.set_batch(self.last_outputs)
         else:

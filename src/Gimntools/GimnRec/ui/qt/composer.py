@@ -5,20 +5,19 @@ from types import SimpleNamespace
 import matplotlib
 import numpy as np
 from matplotlib.figure import Figure
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QAbstractItemView, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from Gimntools.GimnRec.ui.qt.core import (
-    PlotView, ScrollColumn, Section, SessionToolbar, SliceSlider, SplitLayout, Var, bind,
-    button, choice_box, filedialog, hint, messagebox, row as hbox, set_choices,
+    Panel, PLANES, PlotView, ScrollColumn, Section, SessionToolbar, SliceSlider, SplitLayout, Var, bind,
+    button, choice_box, debounce, filedialog, hint, messagebox, row as hbox, set_choices,
 )
 
 
 
 
-PLANES = ("Axial", "Coronal", "Sagittal")
 CMAPS = ["gray", "gray_r", "viridis", "inferno", "magma", "plasma", "hot",
          "cividis", "bone", "jet", "turbo"]
 
@@ -46,7 +45,7 @@ def _range_edits(low, high):
     return edits
 
 
-class PlotReconPanel(QWidget):
+class PlotReconPanel(Panel):
     """Compose a publication figure as a ROW x COLUMN grid of panels.
 
     Model
@@ -81,7 +80,6 @@ class PlotReconPanel(QWidget):
     pretending a per-slice sinogram exists.
     """
 
-    ROW_KINDS = ("image", "sinogram")
     EMPTY = ("Select reconstructions in the list and choose Add as columns,\n"
              "then add an image or sinogram row.")
 
@@ -98,10 +96,7 @@ class PlotReconPanel(QWidget):
             v_family=Var("sans-serif"), v_axes_off=Var(False), v_col_titles_top=Var(True), v_fmt=Var("png"),
             v_wspace=Var(0.06), v_hspace=Var(0.06), v_cbar_pad=Var(0.03),
         )
-        self._preview_timer = QTimer(self)
-        self._preview_timer.setSingleShot(True)
-        self._preview_timer.setInterval(180)
-        self._preview_timer.timeout.connect(self.update_preview)
+        self._preview_timer = debounce(self, 180, self.update_preview)
         self._build_ui()
 
     def _build_ui(self):
@@ -117,9 +112,9 @@ class PlotReconPanel(QWidget):
         self.avail.setMinimumHeight(110)
         self.avail.setAccessibleName("Available reconstructions")
         box.add(self.avail)
-        box.add(hbox(button("Add as columns", self._add_selected_as_columns, icon_name="right",
+        box.add(hbox(button("Add as columns", self.add_selected_as_columns, icon_name="right",
                             tooltip="One column per selected reconstruction, side by side"),
-                     button("Add as a row", self._add_selected_as_row, icon_name="down",
+                     button("Add as a row", self.add_selected_as_row, icon_name="down",
                             tooltip="One image row filled with the selected reconstructions, in order"),
                      None, button("", self.refresh_available, icon_name="refresh", flat=True,
                                   tooltip="Refresh the list")))
@@ -127,8 +122,8 @@ class PlotReconPanel(QWidget):
                      "image row and fills the existing columns in order, which is how you stack FBP over MLEM."))
 
         rbox = left.add(Section("Rows (top to bottom)"))
-        rbox.add(hbox(button("Image row", lambda: self._add_row("image"), icon_name="plus"),
-                      button("Sinogram row", lambda: self._add_row("sinogram"), icon_name="plus"),
+        rbox.add(hbox(button("Image row", lambda: self.add_row("image"), icon_name="plus"),
+                      button("Sinogram row", lambda: self.add_row("sinogram"), icon_name="plus"),
                       None, button("Clear rows", self._clear_rows, icon_name="trash")))
         self.row_host = QWidget()
         self.row_layout = QVBoxLayout(self.row_host)
@@ -136,7 +131,7 @@ class PlotReconPanel(QWidget):
         rbox.add(self.row_host)
 
         cbox = left.add(Section("Columns (left to right)"))
-        cbox.add(hbox(button("Empty column", lambda: self._add_column(), icon_name="plus"),
+        cbox.add(hbox(button("Empty column", lambda: self.add_column(), icon_name="plus"),
                       None, button("Clear columns", self._clear_columns, icon_name="trash")))
         self.col_host = QWidget()
         self.col_layout = QVBoxLayout(self.col_host)
@@ -230,7 +225,7 @@ class PlotReconPanel(QWidget):
         for widget in widgets:
             layout.addWidget(widget)
 
-    def _add_row(self, kind, title=None, recs=None):
+    def add_row(self, kind, title=None, recs=None):
         uid = self._next_uid()
         card = Section(f"{kind.capitalize()} row")
         row = {
@@ -248,9 +243,9 @@ class PlotReconPanel(QWidget):
         }
 
         card.outer.insertWidget(0, hbox(None,
-                      button("", lambda r=row: self._move_row(r, -1), icon_name="up", flat=True,
+                      button("", lambda r=row: self.move_row(r, -1), icon_name="up", flat=True,
                              tooltip="Move row up"),
-                      button("", lambda r=row: self._move_row(r, +1), icon_name="down", flat=True,
+                      button("", lambda r=row: self.move_row(r, +1), icon_name="down", flat=True,
                              tooltip="Move row down"),
                       button("", lambda r=row: self._remove_row(r), icon_name="trash", flat=True,
                              tooltip="Remove row")))
@@ -306,7 +301,7 @@ class PlotReconPanel(QWidget):
         self._refresh_ref_row_choices()
         self.update_preview()
 
-    def _move_row(self, row, delta):
+    def move_row(self, row, delta):
         i = self.rows.index(row)
         j = i + delta
         if not (0 <= j < len(self.rows)):
@@ -315,14 +310,14 @@ class PlotReconPanel(QWidget):
         self._relayout(self.row_layout, [r["frame"] for r in self.rows])
         self.update_preview()
 
-    def _image_rows(self):
+    def image_rows(self):
         return [r for r in self.rows if r["kind"].get() == "image"]
 
     def _row_label(self, row):
         return f"row {self.rows.index(row) + 1}: {row['title'].get()}"
 
     def _refresh_ref_row_choices(self):
-        labels = [self._row_label(r) for r in self._image_rows()]
+        labels = [self._row_label(r) for r in self.image_rows()]
         for row in self.rows:
             if row["kind"].get() != "sinogram" or "ref_combo" not in row:
                 continue
@@ -330,7 +325,7 @@ class PlotReconPanel(QWidget):
 
     def _ref_image_row(self, sino_row):
         """Resolve the reference image row of a sinogram row."""
-        img_rows = self._image_rows()
+        img_rows = self.image_rows()
         if not img_rows:
             return None
         want = sino_row["ref_row"].get()
@@ -339,7 +334,7 @@ class PlotReconPanel(QWidget):
                 return r
         return img_rows[0]
 
-    def _add_column(self, title=None):
+    def add_column(self, title=None):
         uid = self._next_uid()
         card = Section("Column")
         col = {
@@ -351,11 +346,11 @@ class PlotReconPanel(QWidget):
             "sino_vmax": Var(""),
         }
         card.outer.insertWidget(0, hbox(None,
-                      button("", lambda c=col: self._move_column(c, -1), icon_name="left", flat=True,
+                      button("", lambda c=col: self.move_column(c, -1), icon_name="left", flat=True,
                              tooltip="Move column left"),
-                      button("", lambda c=col: self._move_column(c, +1), icon_name="right", flat=True,
+                      button("", lambda c=col: self.move_column(c, +1), icon_name="right", flat=True,
                              tooltip="Move column right"),
-                      button("", lambda c=col: self._remove_column(c), icon_name="trash", flat=True,
+                      button("", lambda c=col: self.remove_column(c), icon_name="trash", flat=True,
                              tooltip="Remove column")))
         card.entry("Column title", col["title"])
         plane = choice_box(col["plane"], PLANES)
@@ -374,16 +369,16 @@ class PlotReconPanel(QWidget):
 
         self.columns.append(col)
         self.col_layout.addWidget(card)
-        for row in self._image_rows():
+        for row in self.image_rows():
             self._sync_row_cells(row)
         self._on_plane(col)
         return col
 
-    def _remove_column(self, col):
+    def remove_column(self, col):
         i = self.columns.index(col)
         self._discard(col["frame"])
         self.columns.remove(col)
-        for row in self._image_rows():
+        for row in self.image_rows():
             if i < len(row["cells"]):
                 self._discard(row["cells"][i]["frame"])
                 del row["cells"][i]
@@ -393,19 +388,19 @@ class PlotReconPanel(QWidget):
         for c in list(self.columns):
             self._discard(c["frame"])
         self.columns = []
-        for row in self._image_rows():
+        for row in self.image_rows():
             for cell in row["cells"]:
                 self._discard(cell["frame"])
             row["cells"] = []
         self.update_preview()
 
-    def _move_column(self, col, delta):
+    def move_column(self, col, delta):
         i = self.columns.index(col)
         j = i + delta
         if not (0 <= j < len(self.columns)):
             return
         self.columns[i], self.columns[j] = self.columns[j], self.columns[i]
-        for row in self._image_rows():
+        for row in self.image_rows():
             if max(i, j) < len(row["cells"]):
                 row["cells"][i], row["cells"][j] = row["cells"][j], row["cells"][i]
                 self._relayout(row["cell_host"].layout(), [cell["frame"] for cell in row["cells"]])
@@ -413,16 +408,16 @@ class PlotReconPanel(QWidget):
         self._relayout(self.col_layout, [c["frame"] for c in self.columns])
         self.update_preview()
 
-    def _add_selected_as_columns(self):
+    def add_selected_as_columns(self):
         recs = self._selected_recs()
         if not recs:
             messagebox.showinfo("Select", "Select one or more reconstructions.", parent=self)
             return
-        rows = self._image_rows()
+        rows = self.image_rows()
         if not rows:
-            rows = [self._add_row("image", title="Reconstruction")]
+            rows = [self.add_row("image", title="Reconstruction")]
         for rec in recs:
-            col = self._add_column(title=rec["name"])
+            col = self.add_column(title=rec["name"])
             i = self.columns.index(col)
             if i < len(rows[0]["cells"]):
                 rows[0]["cells"][i]["rec"].set(rec["name"])
@@ -430,20 +425,20 @@ class PlotReconPanel(QWidget):
         # only exists once the cells above have been filled in.
         self._on_cell_changed()
 
-    def _add_selected_as_row(self):
+    def add_selected_as_row(self):
         recs = self._selected_recs()
         if not recs:
             messagebox.showinfo("Select", "Select one or more reconstructions.", parent=self)
             return
         while len(self.columns) < len(recs):
-            self._add_column()
+            self.add_column()
         title = recs[0].get("method", "Reconstruction")
         if all(r.get("method") == title for r in recs):
             title = str(title).upper()
-        self._add_row("image", title=title, recs=recs)
+        self.add_row("image", title=title, recs=recs)
 
     def _on_plane(self, col):
-        n = self._n_slices(col)
+        n = self.n_slices(col)
         col["scale_w"].set_maximum(max(0, n - 1))
         if col["slice"].get() >= n:
             col["slice"].set(max(0, n // 2))
@@ -465,7 +460,7 @@ class PlotReconPanel(QWidget):
                     return rec
         return None
 
-    def _n_slices(self, col):
+    def n_slices(self, col):
         rec = self._column_ref_rec(col)
         if rec is None:
             return 1
@@ -542,7 +537,7 @@ class PlotReconPanel(QWidget):
                 [-ny*dy/2, ny*dy/2, -nz*dz/2, nz*dz/2],
                 "y (mm)", "z (mm)", idx*dx - nx*dx/2 + dx/2)
 
-    def _sino_for(self, sino_row, col):
+    def sino_for(self, sino_row, col):
         """Sinogram of a column: (array, extent, note, source_name) or None.
 
         The sinogram is NOT chosen by hand: it is the one recorded as the
@@ -571,7 +566,7 @@ class PlotReconPanel(QWidget):
             return sino[z], ext, f"slice {z}", entry["name"]
         return (sino.sum(axis=0), ext, "summed over slices", entry["name"])
 
-    def _build_figure(self, fig, resize=True):
+    def build_figure(self, fig, resize=True):
         with matplotlib.rc_context({"font.family": self.fields.v_family.get()}):
             self._build_figure_inner(fig, resize)
 
@@ -627,7 +622,7 @@ class PlotReconPanel(QWidget):
             kind = row["kind"].get()
             for j, col in enumerate(cols):
                 if kind == "sinogram":
-                    s = self._sino_for(row, col)
+                    s = self.sino_for(row, col)
                     panels[(i, j)] = (
                         None if s is None
                         else {"data": s[0], "ext": s[1], "note": s[2],
@@ -780,7 +775,7 @@ class PlotReconPanel(QWidget):
         try:
             self.fig.set_layout_engine("none")   # tight_layout below; the figure is built constrained
             self._fit_preview()
-            self._build_figure(self.fig, resize=False)
+            self.build_figure(self.fig, resize=False)
             self.canvas.draw_idle()
         except Exception as e:
             self.app.error(f"[plot] {e}")
@@ -800,7 +795,7 @@ class PlotReconPanel(QWidget):
         try:
             dpi = int(self.fields.v_dpi.get())
             out = Figure(figsize=(4, 3), dpi=dpi)
-            self._build_figure(out)
+            self.build_figure(out)
             out.savefig(path, dpi=dpi, bbox_inches="tight", facecolor="white")
             self.app.log(f"[plot] figure saved: {path} ({dpi} dpi, "
                          f"{out.get_size_inches()[0]:.1f}×"
@@ -808,4 +803,5 @@ class PlotReconPanel(QWidget):
                          f"{len(self.rows)}×{len(self.columns)} panels)")
             messagebox.showinfo("Saved", f"Figure saved to:\n{path}", parent=self)
         except Exception as e:
+            self.app.log(f"[plot] save failed: {e}")
             messagebox.showerror("Save error", str(e), parent=self)

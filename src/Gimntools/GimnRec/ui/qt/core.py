@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
     QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
@@ -141,6 +141,25 @@ def bind(widget, var):
     else:   # pragma: no cover - programming error
         raise TypeError(f"Cannot bind {type(widget).__name__}")
     return widget
+
+
+class Panel(QWidget):
+    """Base of the pages. ``session_extra`` maps a session group to ``{name: Var}`` kept outside ``fields``."""
+
+    session_extra = {}
+
+
+#: Reslicing planes offered by the image panels.
+PLANES = ("Axial", "Coronal", "Sagittal")
+
+
+def debounce(parent, ms, callback):
+    """Single-shot timer: ``start()`` (re)arms it, ``stop()`` cancels; ``callback`` runs after ``ms`` of quiet."""
+    timer = QTimer(parent)
+    timer.setSingleShot(True)
+    timer.setInterval(ms)
+    timer.timeout.connect(callback)
+    return timer
 
 
 def hint(text, parent=None):
@@ -560,7 +579,7 @@ class Table(QTreeWidget):
         return tuple(self.topLevelItem(i).data(0, Qt.ItemDataRole.UserRole)
                      for i in range(self.topLevelItemCount()))
 
-    def item(self, iid, option="values"):
+    def item(self, iid):
         item = self._item(iid)
         return tuple(item.text(c) for c in range(self.columnCount()))
 

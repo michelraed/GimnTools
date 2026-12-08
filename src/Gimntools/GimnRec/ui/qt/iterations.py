@@ -8,11 +8,11 @@ from matplotlib.collections import LineCollection
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.pyplot import get_cmap
-from PySide6.QtWidgets import QCheckBox, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QVBoxLayout
 
 from Gimntools.GimnRec.iteration_history import grid_labels
 from Gimntools.GimnRec.ui.qt.core import (
-    PlotView, SessionToolbar, SliceSlider, Var, bind, button, choice_box, filedialog, hint, labeled, row, set_choices,
+    Panel, PlotView, SessionToolbar, SliceSlider, Var, bind, button, choice_box, filedialog, hint, labeled, row, set_choices,
 )
 
 _PLANES = {"Axial": (0, 0, 1), "Coronal": (1, 0, 2), "Sagittal": (2, 1, 2)}
@@ -48,7 +48,7 @@ def _mask_edges(mask, x0, y0, width, height):
     return boundaries
 
 
-class IterationPanel(QWidget):
+class IterationPanel(Panel):
     MODES = ("Iterations", "Source ROIs")
     EMPTY = "Run a convergence sweep with “Record iteration images” to view iterations and source ROIs."
 

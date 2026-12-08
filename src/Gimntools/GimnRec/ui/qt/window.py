@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 )
 
 from Gimntools.GimnRec.storage import Store
-from Gimntools.GimnRec.ui.qt.core import messagebox
+from Gimntools.GimnRec.ui.qt.core import debounce, messagebox
 from Gimntools.GimnRec.ui.qt.panels import PAGES, create
 from Gimntools.GimnRec.ui.qt.theme import PREFERRED_FONTS, Theme, icon
 from Gimntools.GimnRec.ui.session import DesktopSession
@@ -46,17 +46,8 @@ class MainWindow(QMainWindow, Workspace):
         screen = QApplication.primaryScreen().availableGeometry()
         self.resize(min(1440, screen.width() - 40), min(900, screen.height() - 60))
 
-    # ---- Tk-style timer API used by DesktopSession ----------------------
-    def after(self, ms, callback):
-        timer = QTimer(self)
-        timer.setSingleShot(True)
-        timer.timeout.connect(callback)
-        timer.start(ms)
-        return timer
-
-    def after_cancel(self, timer):
-        timer.stop()
-        timer.deleteLater()
+    def debounce(self, ms, callback):
+        return debounce(self, ms, callback)
 
     def _build_chrome(self):
         central = QWidget()

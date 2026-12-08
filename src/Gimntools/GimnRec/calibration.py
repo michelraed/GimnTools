@@ -88,7 +88,7 @@ import json
 import numpy as np
 from scipy.optimize import least_squares
 
-from Gimntools.GimnRec.reconstruct import RECON_DEFAULTS as _D
+from Gimntools.GimnRec.reconstruct import PIPELINE_DEFAULTS as _D
 
 
 def predict_centroid(angles_rad, sources_xy, intensities,

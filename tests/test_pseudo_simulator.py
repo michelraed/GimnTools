@@ -309,10 +309,10 @@ def test_export_gate_preserves_sparse_run_ids_and_converts_mev(tmp_path):
 
 def test_pseudo_tab_uses_current_montage_and_opens_listmode(window, tmp_path, monkeypatch, qapp):
     panel, fields = window.pseudo_panel, window.pseudo_panel.fields
-    window.petsys.cfg_form._populate(config("PETSYS"))
+    window.petsys.cfg_form.populate(config("PETSYS"))
     window.petsys.angles.set_data(ANGLES, MAPPING)
     window.petsys.var_meas.set("/data/sample.root")
-    panel._use_current_root()
+    panel.use_current_root()
     assert fields.root_path.get() == "/data/sample.root"
     fields.primaries.set(3000)
     fields.steps.set("2")
@@ -321,16 +321,16 @@ def test_pseudo_tab_uses_current_montage_and_opens_listmode(window, tmp_path, mo
     assert "Homogeneous" in panel.status.get()
     output = tmp_path / "ui.npz"
     monkeypatch.setattr(panel, "_output", lambda _name: str(output))
-    panel._simulate()
+    panel.simulate()
     deadline = monotonic() + 30.
     while monotonic() < deadline:
         window.drain()
         qapp.processEvents()
-        if panel.last_output is not None and window._active_task is None:
+        if panel.last_output is not None and window.active_task is None:
             break
         sleep(.02)
     assert panel.last_output == str(output)
     assert panel.status.get().endswith("coincidences")
-    panel._use()
+    panel.use()
     assert window.listmode_panel.fields.path.get() == str(output)
     assert window.stack.currentWidget() is window.listmode_panel

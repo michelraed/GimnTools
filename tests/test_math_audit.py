@@ -10,7 +10,6 @@ import sys
 
 import numpy as np
 import pytest
-import scipy.fft as fft
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 

@@ -56,9 +56,9 @@ def test_build_archive_and_reconstruct_two_petsys_sinograms(window, tmp_path, mo
     cfg, angles, mapping = setup_geometry("PETSYS")
     cfg.update(sipm_pixel_n=[8, 8], crystal_size=[20, 26.88, 26.88],
                Half_FOV=35, sino_range_mm=26.88)
-    window.petsys.cfg_form._populate(cfg)
+    window.petsys.cfg_form.populate(cfg)
     window.petsys.angles.set_data(angles, mapping)
-    window.petsys._build_async(paths=paths)
+    window.petsys.build_async(paths=paths)
     window.drain()
     assert not errors, errors
     assert [entry["name"] for entry in window.sinograms] == ["sample-4_rotang_4", "sample-7_rotang_7"]
@@ -70,7 +70,7 @@ def test_build_archive_and_reconstruct_two_petsys_sinograms(window, tmp_path, mo
     export_dir.mkdir()
     monkeypatch.setattr(qt_recon, "select_entries", lambda _parent, entries, **_kwargs: entries)
     monkeypatch.setattr(filedialog, "askdirectory", staticmethod(lambda **_kwargs: str(export_dir)))
-    window.sino_panel._save_files()
+    window.sino_panel.save_files()
     window.drain()
     assert not errors, errors
     archived = tuple(export_dir / (entry["name"] + ".npz") for entry in window.sinograms)
@@ -86,7 +86,7 @@ def test_build_archive_and_reconstruct_two_petsys_sinograms(window, tmp_path, mo
     window.sinograms.clear()
     monkeypatch.setattr(filedialog, "askopenfilenames",
                         staticmethod(lambda **_kwargs: (str(archived[0]), str(damaged), str(archived[1]))))
-    window.sino_panel._load_files()
+    window.sino_panel.load_files()
     window.drain()
     assert len(errors) == 1 and str(errors.pop()).startswith("damaged.npz:")
     assert [entry["acquisition"]["observed_count"] for entry in window.sinograms] == [4, 7]
@@ -96,7 +96,7 @@ def test_build_archive_and_reconstruct_two_petsys_sinograms(window, tmp_path, mo
     panel.v["iters"].set(1)
     panel.v["gevery"].set(0)
     panel.v["response_mode"].set("Analytical detector response")
-    panel._recon_batch()
+    panel.reconstruct_batch_button.click()
     window.drain()
     assert not errors, errors
     assert [r["name"] for r in window.reconstructions] == [

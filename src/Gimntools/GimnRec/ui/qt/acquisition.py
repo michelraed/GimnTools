@@ -2,7 +2,6 @@
 
 import json
 import os
-import traceback
 from types import SimpleNamespace
 
 import numpy as np
@@ -12,6 +11,7 @@ from PySide6.QtWidgets import (
 
 from Gimntools.GimnRec.data_loaders import generate_rsector_angle
 from Gimntools.GimnRec.detector_response import CRYSTAL_MATERIALS, DEFAULT_FACE_WIDTH_MM, crystal_material
+from Gimntools.GimnRec.reconstruct import PIPELINE_DEFAULTS
 from Gimntools.GimnRec.gate_input import (
     GATE_ROLES, SINGLES_POLICIES, GateOptions, guess_gate_branches, is_singles_tree, root_trees,
 )
@@ -116,7 +116,7 @@ class DetectorConfigForm(Section):
                 cfg[key] = txt
         return cfg
 
-    def _populate(self, cfg):
+    def populate(self, cfg):
         source = str(cfg.get("data_from", self.fmt))
         if source.strip().lower() != self.fmt:
             raise ValueError(f"{source} configuration belongs in the {source.upper()} page")
@@ -151,7 +151,7 @@ class DetectorConfigForm(Section):
         if not path:
             return
         try:
-            self._populate(load_detector_config(path))
+            self.populate(load_detector_config(path))
             self.app.log(f"[{self.fmt.upper()}] setup loaded from {os.path.basename(path)}")
         except Exception as exc:
             messagebox.showerror("Could not load the detector setup", str(exc), parent=self)
@@ -332,7 +332,7 @@ def _build_root_batch(panel, paths, spec):
             name = prefix
             if prefix and len(paths) > 1:
                 name = f"{prefix}_{os.path.splitext(os.path.basename(path))[0]}"
-            panel._build_worker(dict(spec, path=path, name=name))
+            panel.build_worker(dict(spec, path=path, name=name))
 
     panel.app.start_worker("build sinograms", build)
 
@@ -341,10 +341,12 @@ def _pick_root_batch(panel):
     paths = panel.app.session.choose(f"{panel.cfg_form.fmt}.root.open", filedialog.askopenfilenames,
                                      parent=panel, title="Select acquisition ROOTs", filetypes=[("ROOT", "*.root")])
     if paths:
-        panel._build_async(paths=paths)
+        panel.build_async(paths=paths)
 
 
 class _AcquisitionPage(ScrollColumn):
+    session_extra = {}
+
     def __init__(self, app, fmt):
         super().__init__(max_width=980)
         self.app = app
@@ -352,21 +354,30 @@ class _AcquisitionPage(ScrollColumn):
         self.add(self.profile)
         self.cfg_form = self.add(DetectorConfigForm(app, fmt))
 
+    @staticmethod
+    def common_fields(**extra):
+        """Persisted options shared by both build pages."""
+        return SimpleNamespace(
+            var_gnorm=Var(False), var_ndist=Var(PIPELINE_DEFAULTS["n_dist_out"]),
+            var_asigma=Var(PIPELINE_DEFAULTS["angular_sigma"]), var_sino_threads=Var(0), var_name=Var(""), **extra)
+
+    def build_spec(self):
+        """Build options common to GATE and PETSYS; the pages add their own."""
+        f = self.fields
+        return dict(cfg=self.cfg_form.get_config(), angles=self.angles.get_angles(), rsec=self.angles.get_rsectors(),
+                    n_dist=f.var_ndist.get(), angular_sigma=f.var_asigma.get(),
+                    workers=f.var_sino_threads.get() or None, use_norm=f.var_gnorm.get(), name=f.var_name.get())
+
     def build_buttons(self, section):
         section.add(row(button("Build multiple ROOTs…", lambda: _pick_root_batch(self), icon_name="stack"),
-                        None, button("Build sinogram", self._build_async, icon_name="play", primary=True)))
+                        None, button("Build sinogram", self.build_async, icon_name="play", primary=True)))
 
 
 class GatePanel(_AcquisitionPage):
     def __init__(self, app):
         super().__init__(app, "gate")
-        self.fields = SimpleNamespace(
+        self.fields = self.common_fields(
             var_interp=Var(False),
-            var_gnorm=Var(False),
-            var_ndist=Var(128),
-            var_asigma=Var(0.5),
-            var_sino_threads=Var(0),
-            var_name=Var(""),
             var_window_ns=Var(4.0),
             var_policy=Var("TakeAllGoods"),
             var_min_transaxial=Var(0.0),
@@ -496,12 +507,12 @@ class GatePanel(_AcquisitionPage):
             return tree
         return None
 
-    def _build_async(self, paths=None):
+    def build_async(self, paths=None):
         paths = paths or (self.var_root.get(),)
         if not all(paths):
             messagebox.showwarning("No ROOT file", "Select a GATE ROOT file first.", parent=self)
             return
-        try:
+        with self.app.guard():
             tree = self._choose_tree(paths[0])
             if tree is None:
                 return
@@ -513,17 +524,11 @@ class GatePanel(_AcquisitionPage):
                                min_transaxial_distance_mm=float(self.fields.var_min_transaxial.get()) or None,
                                transaxial_plane=self.fields.var_plane.get())
             cfg = GateOptions(**options).into(self.cfg_form.get_config())
-            spec = dict(cfg=cfg, angles=self.angles.get_angles(),
-                        rsec=self.angles.get_rsectors(), interpolate=self.fields.var_interp.get(),
-                        n_dist=self.fields.var_ndist.get(), angular_sigma=self.fields.var_asigma.get(),
-                        workers=self.fields.var_sino_threads.get() or None, use_norm=self.fields.var_gnorm.get(),
-                        name=self.fields.var_name.get())
+            spec = dict(self.build_spec(), cfg=cfg, interpolate=self.fields.var_interp.get())
             _build_root_batch(self, paths, spec)
-        except Exception:
-            self.app.error(traceback.format_exc())
 
-    def _build_worker(self, spec):
-        try:
+    def build_worker(self, spec):
+        with self.app.guard():
             from Gimntools.GimnRec.data_loaders import get_default_parameters, validate_detector_config
             from Gimntools.GimnRec.filters import interpolate_distance
             from Gimntools.GimnRec.utils import coincidence_to_lor
@@ -556,22 +561,12 @@ class GatePanel(_AcquisitionPage):
             name = spec["name"].strip() or os.path.basename(spec["path"]).replace(".root", "")
             self.app.set_sinogram(sino, fov, srange, source="GATE", detector_config=cfg, name=name,
                                   norm=norm, acquisition=acquisition, rebinned=spec["interpolate"])
-        except Exception:
-            self.app.error(traceback.format_exc())
 
 
 class PetsysPanel(_AcquisitionPage):
     def __init__(self, app):
         super().__init__(app, "petsys")
-        self.fields = SimpleNamespace(
-            var_apply_corr=Var(False),
-            var_gnorm=Var(False),
-            var_bg_scale=Var(1.0),
-            var_ndist=Var(128),
-            var_asigma=Var(0.5),
-            var_sino_threads=Var(0),
-            var_name=Var(""),
-        )
+        self.fields = self.common_fields(var_apply_corr=Var(False), var_bg_scale=Var(1.0))
         self.calibration = None
         self.angles = self.add(AngleRsectorPanel("petsys", log_fn=app.log, default_n=12))
         self.notebook = QTabWidget()
@@ -607,32 +602,26 @@ class PetsysPanel(_AcquisitionPage):
         t.entry("Sinogram name", self.fields.var_name, placeholder="defaults to the ROOT file name")
         self.build_buttons(t)
 
-    def _build_async(self, paths=None):
+    def build_async(self, paths=None):
         paths = paths or (self.var_meas.get(),)
         if not all(paths):
             messagebox.showwarning("No ROOT file", "Select the measurement ROOT first.", parent=self)
             return
-        try:
-            spec = dict(bg=self.var_bg.get(), bg_scale=float(self.fields.var_bg_scale.get()),
-                        cfg=self.cfg_form.get_config(), angles_cfg=self.angles.get_angles(),
-                        rsec=self.angles.get_rsectors(), cal_file=self.var_cal.get(),
-                        calibration=self.calibration, apply_corr=self.fields.var_apply_corr.get(),
-                        use_norm=self.fields.var_gnorm.get(), n_dist=self.fields.var_ndist.get(),
-                        workers=self.fields.var_sino_threads.get() or None,
-                        angular_sigma=self.fields.var_asigma.get(), name=self.fields.var_name.get())
+        with self.app.guard():
+            spec = dict(self.build_spec(), bg=self.var_bg.get(), bg_scale=float(self.fields.var_bg_scale.get()),
+                        cal_file=self.var_cal.get(), calibration=self.calibration,
+                        apply_corr=self.fields.var_apply_corr.get())
             if not np.isfinite(spec["bg_scale"]) or spec["bg_scale"] < 0:
                 raise ValueError("background scale (Tprompt/Tbg) must be finite and nonnegative")
             if spec["bg_scale"] != 1:
                 self.app.log(f"[PETSYS] scaling background by {spec['bg_scale']:.6g}")
             _build_root_batch(self, paths, spec)
-        except Exception:
-            self.app.error(traceback.format_exc())
 
-    def _build_worker(self, spec):
-        try:
+    def build_worker(self, spec):
+        with self.app.guard():
             from Gimntools.GimnRec.data_loaders import get_default_parameters, validate_detector_config
             from Gimntools.GimnRec.utils import coincidence_to_lor
-            cfg, angles_cfg, rsec = spec["cfg"], spec["angles_cfg"], spec["rsec"]
+            cfg, angles_cfg, rsec = spec["cfg"], spec["angles"], spec["rsec"]
             for w in validate_detector_config(dict(cfg), "petsys"):
                 self.app.log(f"[WARNING] {w}")
             params = get_default_parameters("petsys")
@@ -689,8 +678,6 @@ class PetsysPanel(_AcquisitionPage):
             self.app.set_sinogram(sino, fov, srange, source="PETSYS", detector_config=cfg,
                                   angles_deg=angles, name=name, norm=norm, background=background,
                                   dx_cor_mm=dx, dy_cor_mm=dy, acquisition=acquisition)
-        except Exception:
-            self.app.error(traceback.format_exc())
 
     def _build_cal_tab(self):
         layout = QVBoxLayout(self.tab_cal)
@@ -744,7 +731,7 @@ class PetsysPanel(_AcquisitionPage):
         if not self.cal_tree.get_children():
             messagebox.showwarning("No acquisitions", "Add at least one calibration row.", parent=self)
             return
-        try:
+        with self.app.guard():
             cfg = self.cfg_form.get_config()
             specs = []
             for iid in self.cal_tree.get_children():
@@ -764,11 +751,9 @@ class PetsysPanel(_AcquisitionPage):
                            bg=self.cal_bg.get() or None, n_dist=self.fields.var_ndist.get(), sigma=self.fields.var_asigma.get(),
                            output=self.cal_out.get() or "calibration.json")
             self.app.start_worker("calibration", self._cal_worker, options)
-        except Exception:
-            self.app.error(traceback.format_exc())
 
     def _cal_worker(self, options):
-        try:
+        with self.app.guard():
             from Gimntools.GimnRec.calibration import joint_calibration, save_calibration
             from Gimntools.GimnRec.data_loaders import get_default_parameters
             from Gimntools.GimnRec.filters import interpolate_distance, smooth_angular
@@ -779,6 +764,4 @@ class PetsysPanel(_AcquisitionPage):
                 interpolate_distance_fn=interpolate_distance, smooth_angular_fn=smooth_angular,
                 n_dist_out=options["n_dist"], angular_sigma=options["sigma"], verbose=True)
             save_calibration(par, options["output"])
-            self.app._q.put(("calibration_ready", (par, options["output"])))
-        except Exception:
-            self.app.error(traceback.format_exc())
+            self.app.post("calibration_ready", (par, options["output"]))

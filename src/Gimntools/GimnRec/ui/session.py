@@ -14,7 +14,7 @@ class DesktopSession:
         self.store = store
         self.saved = store.get_settings(_PREFIX)
         self.pending = {}
-        self._job = None
+        self.timer = root.debounce(300, self.flush)   # coalesces bursts of writes
 
     def get(self, key, default=None):
         key = _PREFIX + key
@@ -26,13 +26,11 @@ class DesktopSession:
             self.pending.pop(key, None)
         else:
             self.pending[key] = value
-            if self._job is None:
-                self._job = self.root.after(300, self.flush)
+            if not self.timer.isActive():
+                self.timer.start()
 
     def flush(self):
-        if self._job is not None:
-            self.root.after_cancel(self._job)
-            self._job = None
+        self.timer.stop()
         if not self.pending:
             return
         try:

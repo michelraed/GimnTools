@@ -303,7 +303,7 @@ def test_reconstruction_workspace_listmode_and_convergence(window, tmp_path, mon
     f.subsets.set("1")
     f.iterations.set("1")
     f.record_steps.set(False)
-    p._start_batch()
+    p.start_batch()
     app.drain()
     assert not errors, errors
     assert len(p.comparison) == 2

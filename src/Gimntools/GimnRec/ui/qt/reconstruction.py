@@ -16,7 +16,7 @@ from Gimntools.GimnRec.filters import FBP_WINDOWS, PAD_MODES
 from Gimntools.GimnRec.reconstruct import RECON_DEFAULTS, RESPONSE_MODES, axial_spacing, snapshot
 from Gimntools.GimnRec.ui.workspace import unique_name
 from Gimntools.GimnRec.ui.qt.core import (
-    PersistentSplitter, SplitLayout,
+    Panel, PersistentSplitter, SplitLayout,
     Form, ImageControls, PlotView, ScrollColumn, Section, SliceSlider, Table, Var, bind, button,
     filedialog, hint, messagebox, row, select_entries,
 )
@@ -24,7 +24,7 @@ from Gimntools.GimnRec.ui.qt.core import (
 METHOD_OPTIONS = ["osem", "mlem", "fbp"]
 
 
-class SinogramPanel(QWidget):
+class SinogramPanel(Panel):
     """Sinogram viewer with an interactive centre-of-rotation (COR) line.
 
     The COR is a constant radial offset of every angular column, so it is a
@@ -36,7 +36,7 @@ class SinogramPanel(QWidget):
         super().__init__()
         self.app = app
         self.fields = SimpleNamespace(var_click=Var(True))
-        self._cor_line = None
+        self.cor_line = None
         self._axis_line = None
         self._dragging = False
 
@@ -50,17 +50,17 @@ class SinogramPanel(QWidget):
         layout.addWidget(right, 1)
 
         files = side.add(Section("Sinogram files"))
-        files.add(row(button("Load…", self._load_files, icon_name="open"),
-                      button("Save…", self._save_files, icon_name="save"), None))
+        files.add(row(button("Load…", self.load_files, icon_name="open"),
+                      button("Save…", self.save_files, icon_name="save"), None))
         self.info = files.add(hint("No sinogram yet. Build one on an acquisition page or load a saved NPZ."))
 
         cor = side.add(Section("Centre of rotation"))
         self.var_cor = Var(0.0)
         self.var_step = Var(0.10)
         self.spin_cor = cor.spin("COR", self.var_cor, -1e4, 1e4, step=0.1, decimals=4, suffix="mm")
-        cor.field("Nudge", row(button("", lambda: self._nudge(-1), icon_name="minus", flat=True,
+        cor.field("Nudge", row(button("", lambda: self.nudge(-1), icon_name="minus", flat=True,
                                       tooltip="Move the COR down by one step"),
-                               button("", lambda: self._nudge(+1), icon_name="plus", flat=True,
+                               button("", lambda: self.nudge(+1), icon_name="plus", flat=True,
                                       tooltip="Move the COR up by one step"), None))
         cor.spin("Step", self.var_step, 0.001, 10.0, step=0.05, decimals=4, suffix="mm")
         cor.check("Click or drag on the sinogram to set", self.fields.var_click)
@@ -88,7 +88,7 @@ class SinogramPanel(QWidget):
         self.plot.empty("No sinogram loaded")
         self.ax = None
 
-    def _load_files(self):
+    def load_files(self):
         paths = self.app.session.choose("sinogram.open", filedialog.askopenfilenames, parent=self,
                                         title="Load sinograms", filetypes=[("GimnTools sinograms", "*.npz")])
         if not paths:
@@ -104,7 +104,7 @@ class SinogramPanel(QWidget):
 
         self.app.start_worker("load sinograms", load)
 
-    def _save_files(self):
+    def save_files(self):
         entries = tuple(entry for entry in self.app.sinograms
                         if (entry.get("acquisition") or {}).get("observed_count") is not None)
         if not entries:
@@ -156,7 +156,7 @@ class SinogramPanel(QWidget):
             return None
         return float(self.app.sino_range_mm) / self.app.sino.shape[1]
 
-    def _nudge(self, sign):
+    def nudge(self, sign):
         self.var_cor.set(round(float(self.var_cor.get()) + sign * float(self.var_step.get() or 0.1), 6))
 
     def _on_cor_changed(self):
@@ -169,9 +169,7 @@ class SinogramPanel(QWidget):
         if bw:
             txt += f" ({cor / bw:+.3f} radial bins of {bw:.4f} mm)"
         self.cor_info.setText(txt + ". Applied to the projector geometry; counts are not resampled.")
-        recon = getattr(self.app, "recon_panel", None)
-        if recon is not None:
-            recon.v["cor_mm"].set(cor)
+        self.app.recon_panel.v["cor_mm"].set(cor)
         self._update_cor_line()
 
     def _update_cor_line(self):
@@ -180,10 +178,10 @@ class SinogramPanel(QWidget):
         cor = float(self.var_cor.get())
         if self._axis_line is None or self._axis_line.axes is not self.ax:
             self._axis_line = self.ax.axhline(0.0, color="#7fd1ff", lw=0.8, ls=":", alpha=0.8)
-        if self._cor_line is None or self._cor_line.axes is not self.ax:
-            self._cor_line = self.ax.axhline(cor, color="#00ff66", lw=1.4, ls="--")
+        if self.cor_line is None or self.cor_line.axes is not self.ax:
+            self.cor_line = self.ax.axhline(cor, color="#00ff66", lw=1.4, ls="--")
         else:
-            self._cor_line.set_ydata([cor, cor])
+            self.cor_line.set_ydata([cor, cor])
         self.canvas.draw_idle()
 
     def _on_click(self, event):
@@ -244,7 +242,7 @@ class SinogramPanel(QWidget):
         vmin, vmax = self.ctrl.clim(img, self.app.sino)
         self.fig.clear()
         self.ax = self.fig.add_subplot(111)
-        self._cor_line = self._axis_line = None
+        self.cor_line = self._axis_line = None
         r = self.app.sino_range_mm or 1.0
         artist = self.ax.imshow(img, aspect="auto", origin="lower", cmap=self.ctrl.get_cmap(),
                             extent=[0, 180, -r / 2, r / 2], vmin=vmin, vmax=vmax, interpolation="nearest")
@@ -256,7 +254,7 @@ class SinogramPanel(QWidget):
         self.canvas.draw_idle()
 
 
-class ReconstructionPanel(QWidget):
+class ReconstructionPanel(Panel):
     def __init__(self, app):
         super().__init__()
         self.app = app
@@ -424,7 +422,7 @@ class ReconstructionPanel(QWidget):
         self.canvas.mpl_connect("scroll_event", self._on_scroll)
         self.plot.empty("Reconstruct a sinogram to see axial, coronal and sagittal views")
         self.ax_ax = self.ax_co = self.ax_sa = None
-        self.var_sino.trace_add("write", self._sync_cor_from_sino)
+        self.var_sino.trace_add("write", self.sync_cor_from_sino)
         self._show_method_options()
 
     def _show_method_options(self):
@@ -460,7 +458,7 @@ class ReconstructionPanel(QWidget):
             target = names[-1] if names else ""
         self.sino_combo.setCurrentText(target)
         self.var_sino.set(target)
-        self._sync_cor_from_sino()
+        self.sync_cor_from_sino()
 
     def refresh_recon_list(self):
         self.recon_tree.blockSignals(True)
@@ -489,7 +487,7 @@ class ReconstructionPanel(QWidget):
     def _set_material_mu(self):
         self.v["doi_mu"].set(str(CRYSTAL_MU_511.get(self.v["doi_material"].get(), "")))
 
-    def _sync_cor_from_sino(self):
+    def sync_cor_from_sino(self):
         entry = self.app.get_sinogram(self.var_sino.get())
         if entry is not None:
             self.v["cor_mm"].set(float(entry.get("cor_mm", 0.0)))
@@ -530,11 +528,8 @@ class ReconstructionPanel(QWidget):
         if not name:
             messagebox.showwarning("No sinogram", "Build a sinogram on the GATE or PETSYS page first.", parent=self)
             return
-        self.app.start_worker("reconstruction", self.app.run_recon, self._snapshot(), name,
+        self.app.start_worker("reconstruction", self.app.run_recon, snapshot(self.v), name,
                               self.fields.var_recon_name.get())
-
-    def _snapshot(self):
-        return snapshot(self.v)
 
     def _recon_batch(self):
         entries = tuple(self.app.sinograms)
@@ -546,7 +541,7 @@ class ReconstructionPanel(QWidget):
                                   hint_text="Each sinogram keeps its saved detector setup and COR.")
         if not selected:
             return
-        snapshots = self._snapshot()
+        snapshots = snapshot(self.v)
         prefix = self.fields.var_recon_name.get().strip()
 
         def run():
@@ -600,7 +595,7 @@ class ReconstructionPanel(QWidget):
         if self.current_recon and self.current_recon.get("name") == name:
             self.current_recon = None
             self.set_psf_save_enabled(False)
-        self.app._q.put(("recon_list_refresh", None))
+        self.app.post("recon_list_refresh", None)
         self.app.log(f"[recon−] removed: {name}")
 
     def _show_selected(self):

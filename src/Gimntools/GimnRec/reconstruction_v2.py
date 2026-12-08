@@ -28,7 +28,8 @@ import os
 import numpy as np
 
 from Gimntools.GimnRec.reconstruct import (
-    PETSYS_OSEM_SUBSETS, RECON_DEFAULTS, fbp, fbp_input, with_coverage, grid_kwargs, parse_methods, resolve_options,
+    PETSYS_OSEM_SUBSETS, PIPELINE_DEFAULTS, RECON_DEFAULTS, fbp, fbp_input, with_coverage, grid_kwargs,
+    parse_methods, resolve_options,
     sinogram_entry,
 )
 from Gimntools.GimnRec.reconstructor import siddon_reconstructor
@@ -37,10 +38,10 @@ from Gimntools.GimnRec.utils import coincidence_to_lor
 
 def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
                      calibration,
-                     fwhm_mm=RECON_DEFAULTS["fwhm"], n_dist_out=RECON_DEFAULTS["n_dist_out"],
-                     angular_sigma=RECON_DEFAULTS["angular_sigma"],
+                     fwhm_mm=RECON_DEFAULTS["fwhm"], n_dist_out=PIPELINE_DEFAULTS["n_dist_out"],
+                     angular_sigma=PIPELINE_DEFAULTS["angular_sigma"],
                      recon_iters=RECON_DEFAULTS["iters"], recon_subsets=PETSYS_OSEM_SUBSETS,
-                     mlem_iters=RECON_DEFAULTS["mlem_iters"],
+                     mlem_iters=PIPELINE_DEFAULTS["mlem_iters"],
                      gauss_every=RECON_DEFAULTS["gevery"], gauss_sigma=RECON_DEFAULTS["gsigma"],
                      use_psf=RECON_DEFAULTS["use_psf"],   # -> regularization_*
                      rotation_angles_override=None,

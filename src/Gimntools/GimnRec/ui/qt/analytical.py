@@ -86,7 +86,7 @@ def open_generator(panel):
         messagebox.showerror("Analytical LUT", "Build and select an unrebinned sinogram from ROOT.",
                              parent=panel)
         return
-    panel._sync_cor_from_sino()
+    panel.sync_cor_from_sino()
     dialog = _Settings(panel, entry["detector_config"])
     if dialog.exec() != QDialog.DialogCode.Accepted:
         return
@@ -111,7 +111,7 @@ def open_generator(panel):
                 recon, entry["angles"], settings, entry["acquisition"], path,
                 **options,
             )
-            app._q.put(("analytical_lut_ready", (path, result)))
+            app.post("analytical_lut_ready", (path, result))
         except Exception as exc:
             app.error(str(exc))
 

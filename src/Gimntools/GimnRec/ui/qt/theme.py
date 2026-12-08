@@ -35,17 +35,6 @@ PALETTES = {
 PREFERRED_FONTS = ("Inter", "Noto Sans", "Segoe UI", "Helvetica Neue", "DejaVu Sans", "Ubuntu")
 
 
-def relative_luminance(color):
-    rgb = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
-    lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
-    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
-
-
-def contrast_ratio(a, b):
-    la, lb = sorted((relative_luminance(a), relative_luminance(b)), reverse=True)
-    return (la + 0.05) / (lb + 0.05)
-
-
 def system_mode():
     hints = QApplication.styleHints()
     scheme = getattr(hints, "colorScheme", lambda: None)()
@@ -292,7 +281,6 @@ _ICON_PATHS = {
     "stop": '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
 }
 
-ICON_NAMES = tuple(_ICON_PATHS)
 _cache = {}
 
 

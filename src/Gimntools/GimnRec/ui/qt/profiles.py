@@ -2,16 +2,17 @@
 
 from types import SimpleNamespace
 
-from PySide6.QtWidgets import QPlainTextEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QPlainTextEdit, QVBoxLayout
 
+from Gimntools.GimnRec.ui.qt.panels import FORMATS
 from Gimntools.GimnRec.ui.qt.core import (
-    ScrollColumn, Section, SplitLayout, Table, Var, button, hint, messagebox, row as hbox,
+    Panel, ScrollColumn, Section, SplitLayout, Table, Var, button, hint, messagebox, row as hbox,
 )
 
 
 
 
-class ProfilesPanel(QWidget):
+class ProfilesPanel(Panel):
     """CRUD for profiles stored in the local SQLite database.
 
     A profile groups: name, researcher, experiment, format, detector_config,
@@ -35,7 +36,7 @@ class ProfilesPanel(QWidget):
         form.entry("Profile name", f.var_name)
         form.entry("Researcher", f.var_pesq)
         form.entry("Experiment", f.var_exp)
-        form.combo("Format", f.var_fmt, ["gate", "petsys"])
+        form.combo("Format", f.var_fmt, list(FORMATS))
         self.txt_notes = QPlainTextEdit()
         self.txt_notes.setPlaceholderText("Optional notes")
         self.txt_notes.setMaximumHeight(90)
@@ -71,9 +72,6 @@ class ProfilesPanel(QWidget):
                              p.get("experimento", ""), p.get("fmt", ""), when))
         self.empty_hint.setVisible(not profiles)
 
-    def _tab_for(self, fmt):
-        return self.app.gate if fmt == "gate" else self.app.petsys
-
     def _save(self):
         f = self.fields
         name = f.var_name.get().strip()
@@ -81,7 +79,7 @@ class ProfilesPanel(QWidget):
             messagebox.showwarning("No name", "Give the profile a name.", parent=self)
             return
         fmt = f.var_fmt.get()
-        tab = self._tab_for(fmt)
+        tab = self.app.tabs[fmt]
         try:
             cfg = tab.cfg_form.get_config()
             angles = tab.angles.get_angles()
@@ -94,6 +92,7 @@ class ProfilesPanel(QWidget):
             self.app.log(f"[profile] '{name}' saved (snapshot of the {fmt.upper()} tab).")
             self.refresh()
         except Exception as e:
+            self.app.log(f"[profile] could not save '{name}': {e}")
             messagebox.showerror("Error", str(e), parent=self)
 
     def _selected(self):
@@ -101,7 +100,7 @@ class ProfilesPanel(QWidget):
         if not sel:
             messagebox.showinfo("Select", "Select a profile in the list.", parent=self)
             return None
-        return self.tree.item(sel[0], "values")[0]
+        return self.tree.item(sel[0])[0]
 
     def _load(self):
         name = self._selected()

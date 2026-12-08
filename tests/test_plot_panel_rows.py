@@ -70,17 +70,17 @@ def test_empty_panel_renders_a_message_not_a_crash(panel):
 def test_three_row_sinogram_fbp_mlem_layout(panel):
     """The headline case: sinogram / FBP / MLEM stacked in three rows."""
     _select(panel, 0)
-    panel._add_selected_as_columns()
+    panel.add_selected_as_columns()
     assert len(panel.columns) == 1
-    assert len(panel._image_rows()) == 1
+    assert len(panel.image_rows()) == 1
 
     _select(panel, 1)
-    panel._add_selected_as_row()
-    assert len(panel._image_rows()) == 2
+    panel.add_selected_as_row()
+    assert len(panel.image_rows()) == 2
 
-    srow = panel._add_row("sinogram")
-    panel._move_row(srow, -1)
-    panel._move_row(srow, -1)
+    srow = panel.add_row("sinogram")
+    panel.move_row(srow, -1)
+    panel.move_row(srow, -1)
     assert panel.rows[0] is srow
 
     kinds = [r["kind"].get() for r in panel.rows]
@@ -95,9 +95,9 @@ def test_three_row_sinogram_fbp_mlem_layout(panel):
 def test_sinogram_row_follows_the_reconstruction_source(panel):
     """The sinogram is derived from the recon's 'source', never chosen."""
     _select(panel, 0)
-    panel._add_selected_as_columns()
-    srow = panel._add_row("sinogram")
-    got = panel._sino_for(srow, panel.columns[0])
+    panel.add_selected_as_columns()
+    srow = panel.add_row("sinogram")
+    got = panel.sino_for(srow, panel.columns[0])
     assert got is not None
     assert got[3] == "sino_A"                          # resolved source name
 
@@ -105,19 +105,19 @@ def test_sinogram_row_follows_the_reconstruction_source(panel):
 def test_imported_volume_has_no_sinogram_and_says_so(panel):
     """An MHD import has source='MHD', which is not a sinogram: no panel."""
     _select(panel, 2)
-    panel._add_selected_as_columns()
-    srow = panel._add_row("sinogram")
-    assert panel._sino_for(srow, panel.columns[0]) is None
+    panel.add_selected_as_columns()
+    srow = panel.add_row("sinogram")
+    assert panel.sino_for(srow, panel.columns[0]) is None
     texts = _texts(panel)
     assert any("no sinogram" in t for t in texts)
 
 
 def test_row_supertitles_are_rendered(panel):
     _select(panel, 0)
-    panel._add_selected_as_columns()
+    panel.add_selected_as_columns()
     panel.rows[0]["title"].set("FBP (Hann 0.6)")
     _select(panel, 1)
-    panel._add_selected_as_row()
+    panel.add_selected_as_row()
     panel.rows[1]["title"].set("MLEM (8 it)")
     texts = _texts(panel)
     assert "FBP (Hann 0.6)" in texts
@@ -126,7 +126,7 @@ def test_row_supertitles_are_rendered(panel):
 
 def test_row_supertitle_placement_and_off(panel):
     _select(panel, 0)
-    panel._add_selected_as_columns()
+    panel.add_selected_as_columns()
     panel.rows[0]["title"].set("ROWLABEL")
     for pos in ("left", "above"):
         panel.fields.v_row_title_pos.set(pos)
@@ -139,8 +139,8 @@ def test_row_supertitle_placement_and_off(panel):
 
 def test_per_column_sinogram_vmin_vmax(panel):
     _select(panel, 0)
-    panel._add_selected_as_columns()
-    srow = panel._add_row("sinogram")
+    panel.add_selected_as_columns()
+    srow = panel.add_row("sinogram")
     panel.columns[0]["sino_vmin"].set("5")
     panel.columns[0]["sino_vmax"].set("40")
     _axes(panel)
@@ -151,8 +151,8 @@ def test_per_column_sinogram_vmin_vmax(panel):
 
 def test_cell_vmin_overrides_the_row_default(panel):
     _select(panel, 0, 1)
-    panel._add_selected_as_columns()
-    row = panel._image_rows()[0]
+    panel.add_selected_as_columns()
+    row = panel.image_rows()[0]
     row["vmin"].set("0"); row["vmax"].set("2")
     row["cells"][1]["vmax"].set("9")
     _axes(panel)
@@ -163,8 +163,8 @@ def test_cell_vmin_overrides_the_row_default(panel):
 
 def test_shared_in_row_uses_the_displayed_slices_only(panel):
     _select(panel, 0, 1)
-    panel._add_selected_as_columns()
-    row = panel._image_rows()[0]
+    panel.add_selected_as_columns()
+    row = panel.image_rows()[0]
     row["scale"].set("shared in row")
     _axes(panel)
     clims = {ax.images[0].get_clim() for ax in panel.fig.axes if ax.images}
@@ -174,11 +174,11 @@ def test_shared_in_row_uses_the_displayed_slices_only(panel):
 def test_columns_share_one_slice_across_rows(panel):
     """A column fixes plane and slice once, for every row beneath it."""
     _select(panel, 0)
-    panel._add_selected_as_columns()
+    panel.add_selected_as_columns()
     _select(panel, 1)
-    panel._add_selected_as_row()
+    panel.add_selected_as_row()
     col = panel.columns[0]
-    assert panel._n_slices(col) == NZ
+    assert panel.n_slices(col) == NZ
     col["slice"].set(2)
     _axes(panel)
     imgs = [ax.images[0].get_array() for ax in panel.fig.axes if ax.images]
@@ -189,20 +189,20 @@ def test_columns_share_one_slice_across_rows(panel):
 
 def test_moving_a_column_moves_its_cells(panel):
     _select(panel, 0, 1)
-    panel._add_selected_as_columns()
-    row = panel._image_rows()[0]
+    panel.add_selected_as_columns()
+    row = panel.image_rows()[0]
     before = [c["rec"].get() for c in row["cells"]]
-    panel._move_column(panel.columns[0], +1)
+    panel.move_column(panel.columns[0], +1)
     after = [c["rec"].get() for c in row["cells"]]
     assert after == before[::-1]
 
 
 def test_removing_a_column_removes_its_cells(panel):
     _select(panel, 0, 1)
-    panel._add_selected_as_columns()
-    row = panel._image_rows()[0]
+    panel.add_selected_as_columns()
+    row = panel.image_rows()[0]
     assert len(row["cells"]) == 2
-    panel._remove_column(panel.columns[0])
+    panel.remove_column(panel.columns[0])
     assert len(panel.columns) == 1
     assert len(row["cells"]) == 1
     _axes(panel)
@@ -210,17 +210,17 @@ def test_removing_a_column_removes_its_cells(panel):
 
 def test_coronal_falls_back_to_a_summed_sinogram(panel):
     _select(panel, 0)
-    panel._add_selected_as_columns()
-    srow = panel._add_row("sinogram")
+    panel.add_selected_as_columns()
+    srow = panel.add_row("sinogram")
     panel.columns[0]["plane"].set("Coronal")
-    note = panel._sino_for(srow, panel.columns[0])[2]
+    note = panel.sino_for(srow, panel.columns[0])[2]
     assert "summed" in note
 
 
 def test_save_figure_writes_a_real_file(panel, tmp_path, monkeypatch):
     _select(panel, 0)
-    panel._add_selected_as_columns()
-    panel._add_row("sinogram")
+    panel.add_selected_as_columns()
+    panel.add_row("sinogram")
     out = tmp_path / "fig.png"
     panel.fields.v_fmt.set("png")
     monkeypatch.setattr(composer.filedialog, "asksaveasfilename", lambda **k: str(out))
@@ -237,10 +237,10 @@ def test_slice_slider_range_follows_the_assigned_volume(panel):
     kept showing slice 0 whatever the user selected.
     """
     _select(panel, 0)
-    panel._add_selected_as_columns()
+    panel.add_selected_as_columns()
     col = panel.columns[0]
     assert col["scale_w"].slider.maximum() == NZ - 1
     col["slice"].set(NZ - 1)
     assert col["slice"].get() == NZ - 1
-    srow = panel._add_row("sinogram")
-    assert panel._sino_for(srow, col)[2] == f"slice {NZ - 1}"
+    srow = panel.add_row("sinogram")
+    assert panel.sino_for(srow, col)[2] == f"slice {NZ - 1}"

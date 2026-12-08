@@ -4,6 +4,7 @@ import json
 
 import numpy as np
 import pytest
+from Gimntools.GimnRec.reconstruct import snapshot
 import uproot
 
 from Gimntools.GimnRec.data_loaders import get_default_parameters
@@ -257,10 +258,10 @@ def wait_idle(window, qapp, timeout=120):
     while time.time() < end:
         window.drain()
         qapp.processEvents()
-        if window._active_task is None and window._q.empty():
+        if window.idle:
             return
         time.sleep(0.02)
-    raise TimeoutError(window._active_task)
+    raise TimeoutError(window.active_task)
 
 
 def test_gui_build_then_reconstruct_with_combined_response(window, qapp, tmp_path, monkeypatch):
@@ -270,11 +271,11 @@ def test_gui_build_then_reconstruct_with_combined_response(window, qapp, tmp_pat
     root = tmp_path / "measurement.root"
     write_root(root, "PETSYS")
     petsys = window.petsys
-    petsys.cfg_form._populate(cfg)
+    petsys.cfg_form.populate(cfg)
     petsys.angles.set_data(detector_angles, mapping)
     petsys.var_meas.set(str(root))
     petsys.fields.var_sino_threads.set(2)
-    petsys._build_async()
+    petsys.build_async()
     wait_idle(window, qapp)
     assert not errors, errors
     panel = window.recon_panel
@@ -284,7 +285,7 @@ def test_gui_build_then_reconstruct_with_combined_response(window, qapp, tmp_pat
                            response_mode="DOI + residual SV response").items():
         panel.v[key].set(value)
     with pytest.warns(UserWarning, match="SV-PSF"):
-        panel._recon_async()
+        panel.reconstruct_button.click()
         wait_idle(window, qapp)
     assert not errors, errors
     result = window.reconstructions[-1]
@@ -661,7 +662,7 @@ def test_automatic_psf_reconstructs_and_saves_the_fitted_map(window, qapp, tmp_p
     p.v["sv_lut"].set("")
     warning = "SV-PSF" if use_lut else "fit exceeds the error threshold"
     with pytest.warns(UserWarning, match=warning):
-        window.run_recon(p._snapshot(), "Automatic")
+        window.run_recon(snapshot(p.v), "Automatic")
     window.drain()
     qapp.processEvents()
     assert not errors, errors
@@ -684,7 +685,7 @@ def test_automatic_psf_reconstructs_and_saves_the_fitted_map(window, qapp, tmp_p
         assert data["source_efficiency"].shape == (7, 7)
     if not use_lut:
         p.v["response_mode"].set("Analytical detector response")
-        window.run_recon(p._snapshot(), "Automatic")
+        window.run_recon(snapshot(p.v), "Automatic")
         window.drain()
         np.testing.assert_allclose(result["volume"], window.reconstructions[-1]["volume"])
 

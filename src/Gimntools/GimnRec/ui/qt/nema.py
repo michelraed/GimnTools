@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 
 from Gimntools.GimnRec.quality_metrics import roi_metrics
 from Gimntools.GimnRec.ui.qt.core import (
-    ImageControls, PlotView, ScrollColumn, Section, SliceSlider, SplitLayout, Table, Var,
+    Panel, ImageControls, PLANES, PlotView, ScrollColumn, Section, SliceSlider, SplitLayout, Table, Var,
     button, filedialog, hint, messagebox, row as hbox,
 )
 
@@ -49,7 +49,7 @@ def _radios(var, options, command=None, horizontal=False):
     return holder
 
 
-class NemaPanel(QWidget):
+class NemaPanel(Panel):
     """Multi-image FWHM analyzer (NEMA NU 4-2008).
 
     - Image list (loaded MHD and/or imported reconstructions); each image
@@ -78,7 +78,6 @@ class NemaPanel(QWidget):
         self._moving = False
         self._press = None
         self._free_pts = []
-        self.current_patch = None
         self._ruler_view = None
         self._ruler_points = None
         self._ruler_dragging = False
@@ -103,7 +102,7 @@ class NemaPanel(QWidget):
                                tooltip="Remove the selected image"), None))
 
         view = left.add(Section("View"))
-        view.field(None, _radios(f.plane, [(p, p) for p in ("Axial", "Coronal", "Sagittal")],
+        view.field(None, _radios(f.plane, [(p, p) for p in PLANES],
                                  command=self.update_image, horizontal=True))
         self.slice_slider = SliceSlider("Slice")
         self.slice_slider.changed.connect(self.on_slice_change)
@@ -197,6 +196,7 @@ class NemaPanel(QWidget):
                                     "rois": []})
                 self.app.log(f"[NEMA+] {nm} {arr.shape}")
             except Exception as e:
+                self.app.log(f"[NEMA] could not open {path}: {e}")
                 messagebox.showerror("Error", f"{path}: {e}", parent=self)
         self.refresh_images()
 
@@ -292,7 +292,6 @@ class NemaPanel(QWidget):
                 cx, cy = self._center(roi["shape"], roi["geom"])
                 self.ax.text(cx, cy, str(i + 1), color=color, fontsize=10, weight='bold',
                              ha='center', va='center')
-        self.current_patch = None
         self._ruler_artists = None
         if self._ruler_points is not None:
             self._draw_ruler()
@@ -585,6 +584,7 @@ class NemaPanel(QWidget):
             self.app.log(f"[NEMA] Excel saved: {path} ({len(self.images)} sheet(s))")
             messagebox.showinfo("Saved", f"Excel saved:\n{path}\n(1 sheet per image)", parent=self)
         except Exception as e:
+            self.app.log(f"[NEMA] Excel export failed: {e}")
             messagebox.showerror("Error", str(e), parent=self)
 
     def save_csv(self):

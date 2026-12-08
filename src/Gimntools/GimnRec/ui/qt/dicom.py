@@ -2,15 +2,15 @@
 
 from types import SimpleNamespace
 
-from PySide6.QtWidgets import QVBoxLayout, QWidget
+from PySide6.QtWidgets import QVBoxLayout
 
 from Gimntools.GimnRec.dicom_export import DEFAULT_EQUIPMENT, export_dicom_series
 from Gimntools.GimnRec.ui.qt.core import (
-    Section, Var, bind, button, choice_box, filedialog, hint, messagebox, set_choices,
+    Panel, Section, Var, bind, button, choice_box, filedialog, hint, messagebox, set_choices,
 )
 
 
-class DicomPanel(QWidget):
+class DicomPanel(Panel):
     def __init__(self, app):
         super().__init__()
         self.app = app
@@ -79,7 +79,7 @@ class DicomPanel(QWidget):
             except (OSError, ValueError) as exc:
                 self.app.error(f"DICOM export: {exc}")
             else:
-                self.app._q.put(("dicom_ready", str(output)))
+                self.app.post("dicom_ready", str(output))
 
         if self.app.start_worker("DICOM export", run):
             self.result.set("Exporting DICOM series...")

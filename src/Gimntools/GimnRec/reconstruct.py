@@ -42,6 +42,9 @@ RECON_DEFAULTS = {
     "fbp_window": "ramp", "fbp_cutoff": 1.0, "fbp_order": 5, "fbp_hard_cut": True,
     "fbp_pad_mode": "pow2", "fbp_pad_factor": 2,
     "fbp_interp": "none", "fbp_interp_factor": 2, "fbp_legacy_scale": False,
+}
+#: Defaults of ``process_file_v2`` and the CLIs that ``reconstruct`` does not read.
+PIPELINE_DEFAULTS = {
     "n_dist_out": 128, "angular_sigma": 0.5,   # FBP radial rebin (bins) and angular smoothing (bins)
     "mlem_iters": 100,                    # MLEM iterations (process_file_v2; the CLI uses CLI_MLEM_ITERS)
 }

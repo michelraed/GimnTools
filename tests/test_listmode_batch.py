@@ -68,7 +68,7 @@ def test_batch_root_export_and_reconstruction_keep_each_files_angles(window, ope
     monkeypatch.setattr(app, "start_worker", lambda operation, target, *args: (target(*args), True)[1])
     errors = []
     monkeypatch.setattr(app, "error", errors.append)
-    app.petsys.cfg_form._populate(_config("PETSYS"))
+    app.petsys.cfg_form.populate(_config("PETSYS"))
     app.petsys.angles.set_data(HEADS, MAPPING)
     paths = []
     pose_lists = ([5., 25.], [11., 29., 58.])
@@ -92,11 +92,11 @@ def test_batch_root_export_and_reconstruction_keep_each_files_angles(window, ope
     occupied.write_bytes(b"pre-existing")
     monkeypatch.setattr(filedialog, "askopenfilenames", staticmethod(lambda **kw: tuple(paths)))
     monkeypatch.setattr(filedialog, "askdirectory", staticmethod(lambda **kw: str(tmp_path)))
-    app.pseudo_panel._export_batch()
+    app.pseudo_panel.export_batch()
     app.drain()
     assert app.pseudo_panel.status.get() == "2/3 list-mode NPZ exported"
     assert occupied.read_bytes() == b"pre-existing"
-    app.pseudo_panel._use()
+    app.pseudo_panel.use()
     panel = app.listmode_panel
     assert len(panel.batch_paths) == 2
     for path, poses in zip(panel.batch_paths, pose_lists):
@@ -105,7 +105,7 @@ def test_batch_root_export_and_reconstruction_keep_each_files_angles(window, ope
     panel.fields.matrix.set("11 11 11")
     panel.fields.voxel.set("1 1 1")
     panel.fields.iterations.set(1)
-    panel._start_batch()
+    panel.start_batch()
     app.drain()
     assert not errors
     assert panel.result.get() == "2/2 list-mode acquisitions reconstructed"

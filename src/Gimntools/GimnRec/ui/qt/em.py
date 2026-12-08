@@ -22,15 +22,18 @@ from Gimntools.GimnRec.iteration_history import IterationHistory
 from Gimntools.GimnRec.listmode import CALIBRATION_FIELDS, load_listmode, reconstruct_listmode
 from Gimntools.GimnRec.listmode_psf import prepare_listmode_psf
 from Gimntools.GimnRec.listmode_response import prepare_listmode_response
+from Gimntools.GimnRec.reconstruct import snapshot as snapshot_options
 from Gimntools.GimnRec.reconstruction_backend import reconstruction_accelerator
 from Gimntools.GimnRec.ui.workspace import unique_name
 from Gimntools.GimnRec.ui.qt.core import (
-    PlotView, ScrollColumn, Section, SessionToolbar, SplitLayout, Table, Var, bind, button, choice_box,
+    Panel, PlotView, ScrollColumn, Section, SessionToolbar, SplitLayout, Table, Var, bind, button, choice_box,
     filedialog, hint, parse_numbers, row, select_entries, set_choices, set_enabled,
 )
 
+PSF_GAUSSIAN, PSF_LUT = "3D Gaussian field", "Calibrated LUT"   # residual SV-PSF modes
 
-class ListmodePanel(QWidget):
+
+class ListmodePanel(Panel):
     def __init__(self, app):
         super().__init__()
         self.app = app
@@ -62,7 +65,7 @@ class ListmodePanel(QWidget):
         outer.addWidget(acquisition)
 
         outer.addWidget(row(button("Reconstruct list mode", self._start, icon_name="play", primary=True),
-                            button("Reconstruct batch…", self._start_batch, icon_name="stack"), None))
+                            button("Reconstruct batch…", self.start_batch, icon_name="stack"), None))
         outer.addWidget(bind(hint(""), self.result))
 
         scroll = ScrollColumn()
@@ -100,12 +103,12 @@ class ListmodePanel(QWidget):
         self.queue_panel.hide()
         right.addWidget(self.queue_panel)
 
-        self.response_panel = response = Section("Detector response and support")
+        response = Section("Detector response and support")
         response.check("Use detector geometry saved in the NPZ", f.archive_geometry)
         response.entry("PETSYS radius override (mm)", f.detector_radius, placeholder="optional")
         response.entry("Min. sensitivity (% of peak)", f.sensitivity_floor, placeholder="auto")
         response.check("Use simulated phantom cylinder when available", f.phantom_support)
-        response.combo("Residual SV-PSF", f.psf_mode, ("Off", "3D Gaussian field", "Calibrated LUT"))
+        response.combo("Residual SV-PSF", f.psf_mode, ("Off", PSF_GAUSSIAN, PSF_LUT))
         self.fwhm_field = response.entry("Central FWHM (XY Z, mm)", f.psf_fwhm)
         self.growth_field = response.spin("Peripheral FWHM increase", f.psf_growth, 0.0, 1000.0, step=5,
                                           decimals=1, suffix="%")
@@ -133,14 +136,12 @@ class ListmodePanel(QWidget):
         f.path.trace_add("write", self._path_changed)
 
     def _path_changed(self):
-        convergence = getattr(self.app, "convergence_panel", None)
-        if convergence is not None:
-            convergence.refresh()
+        self.app.convergence_panel.refresh()
 
     def sync_response_fields(self):
         mode = self.fields.psf_mode.get()
-        gaussian = mode == "3D Gaussian field"
-        lut = mode == "Calibrated LUT"
+        gaussian = mode == PSF_GAUSSIAN
+        lut = mode == PSF_LUT
         set_enabled(self.response_section, self.fwhm_field, gaussian)
         set_enabled(self.response_section, self.growth_field, gaussian)
         set_enabled(self.response_section, self.lut_field, lut)
@@ -221,10 +222,10 @@ class ListmodePanel(QWidget):
         center = parse_numbers(f.center.get(), 3, float, "FOV centre X Y Z")
         energy = parse_numbers(f.energy.get(), 2, float, "energy low high") if f.energy_enabled.get() else None
         psf = None
-        if f.psf_mode.get() == "3D Gaussian field":
+        if f.psf_mode.get() == PSF_GAUSSIAN:
             psf = dict(fwhm_mm=parse_numbers(f.psf_fwhm.get(), 2, float, "XY and Z FWHM"),
                        growth=f.psf_growth.get() / 100.)
-        elif f.psf_mode.get() == "Calibrated LUT":
+        elif f.psf_mode.get() == PSF_LUT:
             lut = f.psf_lut.get().strip()
             if not lut:
                 raise ValueError("Select a residual SV-PSF LUT for list mode")
@@ -242,7 +243,7 @@ class ListmodePanel(QWidget):
     def _start(self):
         self._start_reconstructions()
 
-    def _start_batch(self):
+    def start_batch(self):
         if not self.batch_paths:
             self._browse_batch()
         if self.batch_paths:
@@ -303,29 +304,29 @@ class ListmodePanel(QWidget):
             entry = {"name": f"{path.stem}_{method.lower()}", "source": path.stem, "method": method,
                      "volume": volume, "spacing": spacing, "origin": geometry["origin"],
                      "geometry": geometry, "info": info}
-            self.app._q.put(("listmode_ready", entry))
+            self.app.post("listmode_ready", entry)
             self.app.log(info)
 
         def run():
             done = 0
             for path in paths:
                 if batch:
-                    self.app._q.put(("listmode_batch_status", (str(path), "Running")))
+                    self.app.post("listmode_batch_status", (str(path), "Running"))
                 try:
                     reconstruct(path)
                 except Exception as exc:
                     if batch:
                         self.app.log(f"[List mode] {path.name}: {exc}")
-                        self.app._q.put(("listmode_batch_status", (str(path), "Failed")))
+                        self.app.post("listmode_batch_status", (str(path), "Failed"))
                     else:
                         self.app.error(f"{path.name}: {exc}")
                 else:
                     done += 1
                     if batch:
-                        self.app._q.put(("listmode_batch_status", (str(path), "Complete")))
+                        self.app.post("listmode_batch_status", (str(path), "Complete"))
             if batch:
                 summary = f"{done}/{len(paths)} list-mode acquisitions reconstructed"
-                self.app._q.put(("listmode_batch_done", summary))
+                self.app.post("listmode_batch_done", summary)
                 self.app.log(f"[List mode] {summary}")
 
         status = f"Reconstructing {len(paths)} list-mode acquisitions..." if batch else f"Reconstructing {selected.name}..."
@@ -333,7 +334,7 @@ class ListmodePanel(QWidget):
             self.result.set(status)
 
 
-class ConvergencePanel(QWidget):
+class ConvergencePanel(Panel):
     LISTMODE = "List mode (selected NPZ)"
     EMPTY = "Run a convergence sweep to plot contrast and noise against iterations."
 
@@ -397,7 +398,7 @@ class ConvergencePanel(QWidget):
         footer_layout = QVBoxLayout(footer)
         footer_layout.setContentsMargins(0, 4, 8, 0)
         footer_layout.addWidget(button("Run convergence sweep", self._start, icon_name="play", primary=True))
-        footer_layout.addWidget(button("Run batch…", self._start_batch, icon_name="stack"))
+        footer_layout.addWidget(button("Run batch…", self.start_batch, icon_name="stack"))
         footer_layout.addWidget(bind(hint(""), self.status))
         sweep_layout.addWidget(footer)
 
@@ -475,7 +476,7 @@ class ConvergencePanel(QWidget):
             raise ValueError(f"Enter {label} as {description}")
         return values
 
-    def _start_batch(self):
+    def start_batch(self):
         entries = list(self.app.sinograms)
         if self.app.listmode_panel.fields.path.get().strip():
             entries.append({"name": self.LISTMODE})
@@ -533,7 +534,7 @@ class ConvergencePanel(QWidget):
             has_sinogram = any(name != self.LISTMODE for name in names)
             if compare and not has_sinogram:
                 raise ValueError("Estimated COR comparison requires a sinogram")
-            snapshot = self.app.recon_panel._snapshot() if has_sinogram else None
+            snapshot = snapshot_options(self.app.recon_panel.v) if has_sinogram else None
             matrix, voxel = f.matrix.get(), f.voxel.get()
             jobs = [(name, self._sweep_spec(name, matrix, voxel, snapshot)) for name in names]
         except ValueError as exc:
@@ -559,9 +560,9 @@ class ConvergencePanel(QWidget):
                         history.close()
                     failures.append(f"{name}: {exc}")
             if outputs:
-                self.app._q.put(("convergence_ready", outputs))
+                self.app.post("convergence_ready", outputs)
             else:
-                self.app._q.put(("convergence_failed", None))
+                self.app.post("convergence_failed", None)
             if failures:
                 self.app.error("Convergence:\n" + "\n".join(failures))
 
