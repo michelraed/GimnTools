@@ -21,7 +21,7 @@ def sp(window):
     z[:, ND // 2 + SHIFT_BINS, :] = 100.0
     window.set_sinogram(z, fov_mm=SR, sino_range_mm=SR, source="TEST",
                         detector_config={"Half_FOV": SR / 2, "sipm_pitch": [1.0, 1.0]},
-                        angles_override=(np.arange(NA) + 0.5) * (180.0 / NA), name="synthetic")
+                        angles_deg=(np.arange(NA) + 0.5) * (180.0 / NA), name="synthetic")
     window.drain()
     window.sino_panel.on_new()
     window.recon_panel.refresh_sino_list(select="synthetic")
