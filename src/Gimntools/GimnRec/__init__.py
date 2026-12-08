@@ -15,7 +15,7 @@ Pre-processing
     :func:`~Gimntools.GimnRec.filters.ramLak`,
     :func:`~Gimntools.GimnRec.filters.cosine_filter`
 Saving volumes
-    :func:`~Gimntools.GimnRec.utils.save_reconstructions`
+    :func:`~Gimntools.GimnRec.volume_io.save_reconstructions`
     (Portuguese alias kept: ``salvar_reconstrucoes``)
 High-level pipeline
     :func:`~Gimntools.GimnRec.reconstruction_v2.process_file_v2`
@@ -92,8 +92,8 @@ _LAZY = {
     "build_subsets": ("Gimntools.GimnRec.reconstructor", "build_subsets"),
     "check_subset_count": ("Gimntools.GimnRec.reconstructor", "check_subset_count"),
     "coincidence_to_lor": ("Gimntools.GimnRec.utils", "coincidence_to_lor"),
-    "save_reconstructions": ("Gimntools.GimnRec.utils", "save_reconstructions"),
-    "salvar_reconstrucoes": ("Gimntools.GimnRec.utils", "save_reconstructions"),
+    "save_reconstructions": ("Gimntools.GimnRec.volume_io", "save_reconstructions"),
+    "salvar_reconstrucoes": ("Gimntools.GimnRec.volume_io", "save_reconstructions"),
     "interpolate_distance": ("Gimntools.GimnRec.filters", "interpolate_distance"),
     "smooth_angular": ("Gimntools.GimnRec.filters", "smooth_angular"),
     "make_psf_kernel": ("Gimntools.GimnRec.filters", "make_psf_kernel"),

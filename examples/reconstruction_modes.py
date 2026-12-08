@@ -26,7 +26,8 @@ import sys
 import numpy as np
 
 # --- imports do pacote ---
-from Gimntools.GimnRec.utils import coincidence_to_lor, salvar_reconstrucoes
+from Gimntools.GimnRec.utils import coincidence_to_lor
+from Gimntools.GimnRec.volume_io import salvar_reconstrucoes
 from Gimntools.GimnRec.filters import interpolate_distance, smooth_angular, ramLak, make_psf_kernel
 from Gimntools.GimnRec.reconstructor import siddon_reconstructor
 from Gimntools.GimnRec.reconstruction_v2 import process_file_v2

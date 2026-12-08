@@ -1,36 +1,15 @@
 """PySide6 desktop: themes, value bindings, page wiring and a reconstruction (synthetic data)."""
 
-import os
-
 import numpy as np
 import pytest
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6.QtWidgets")
 pytest.importorskip("PySide6.QtSvg")
 
 from PySide6.QtCore import SignalInstance  # noqa: E402
-from PySide6.QtWidgets import QApplication, QLineEdit, QWidget  # noqa: E402
+from PySide6.QtWidgets import QLineEdit, QWidget  # noqa: E402
 
-from Gimntools.GimnRec.ui.qt.theme import PALETTES, Theme, contrast_ratio  # noqa: E402
-
-
-@pytest.fixture(scope="module")
-def qapp():
-    # PlotView builds QtAgg canvases directly, so pyplot's backend can stay whatever other tests chose.
-    return QApplication.instance() or QApplication([])
-
-
-@pytest.fixture
-def window(qapp, tmp_path, monkeypatch):
-    monkeypatch.setenv("GIMNTOOLS_DB", str(tmp_path / "desktop.db"))
-    from Gimntools.GimnRec.ui.qt.window import MainWindow
-
-    theme = Theme(qapp, mode="dark")
-    theme.apply()
-    win = MainWindow(theme)
-    yield win
-    win.close()
+from Gimntools.GimnRec.ui.qt.theme import PALETTES, contrast_ratio  # noqa: E402
 
 
 @pytest.mark.parametrize("name", sorted(PALETTES))

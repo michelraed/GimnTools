@@ -19,7 +19,6 @@ defaults, and provides detectors_angles/rsectors generators.
 """
 
 import json
-import os
 import numpy as np
 
 
@@ -264,38 +263,3 @@ def load_rsectors(json_path):
 # ---------------------------------------------------------------------------
 #  Specs (calibration / measurement) — load
 # ---------------------------------------------------------------------------
-
-def load_calibration_specs(json_path):
-    """
-    Read a list of dicts with {path, sources, I, label, n_gantry_angles}.
-
-    Resolves `path` relative to the JSON's directory (when relative).
-    """
-    with open(json_path) as f:
-        specs = _strip_comments(json.load(f))
-
-    base_dir = os.path.dirname(os.path.abspath(json_path))
-    for s in specs:
-        if not os.path.isabs(s['path']):
-            s['path'] = os.path.normpath(os.path.join(base_dir, s['path']))
-        # Convert sources [[x,y],...] to [(x,y),...] (tuples)
-        s['sources'] = [tuple(p) for p in s['sources']]
-    return specs
-
-
-def load_measurement_specs(json_path):
-    """
-    Read a list of dicts with:
-        {path, n_gantry_angles, kind: 'point'|'dual'|'triple',
-         expected_xy: [[x,y], ...]}
-    """
-    with open(json_path) as f:
-        specs = _strip_comments(json.load(f))
-
-    base_dir = os.path.dirname(os.path.abspath(json_path))
-    for s in specs:
-        if not os.path.isabs(s['path']):
-            s['path'] = os.path.normpath(os.path.join(base_dir, s['path']))
-        if 'expected_xy' in s and s['expected_xy']:
-            s['expected_xy'] = [tuple(p) for p in s['expected_xy']]
-    return specs

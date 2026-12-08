@@ -5,7 +5,7 @@ import pytest
 
 from Gimntools.GimnRec.convergence import SourceRegion, convergence_series, detect_source_regions
 from Gimntools.GimnRec.corrections import estimate_sinogram_cor
-from Gimntools.GimnRec.listmode import EVENT_COLUMNS, _ray_matrix, load_listmode, reconstruct_listmode
+from Gimntools.GimnRec.listmode import EVENT_COLUMNS, ray_matrix, load_listmode, reconstruct_listmode
 from Gimntools.GimnRec.reconstructor import siddon_reconstructor
 
 
@@ -31,14 +31,14 @@ def test_3d_lengths_reverse_adjoint_and_reconstruction(tmp_path):
     direction = rng.normal(size=(120, 3))
     direction /= np.linalg.norm(direction, axis=1)[:, None]
     rays = np.column_stack((point - 20 * direction, point + 20 * direction))
-    matrix = _ray_matrix(rays, shape, spacing, center - shape * spacing / 2)
-    reverse = _ray_matrix(np.column_stack((rays[:, 3:], rays[:, :3])),
+    matrix = ray_matrix(rays, shape, spacing, center - shape * spacing / 2)
+    reverse = ray_matrix(np.column_stack((rays[:, 3:], rays[:, :3])),
                           shape, spacing, center - shape * spacing / 2)
     np.testing.assert_allclose(matrix.toarray(), reverse.toarray(), atol=1e-12)
     x = rng.random(shape.prod())
     y = rng.random(len(rays))
     np.testing.assert_allclose((matrix @ x) @ y, x @ (matrix.T @ y))
-    cardinal = _ray_matrix(np.array([[-20, 0, 0, 20, 0, 0], [-20, 20, 0, 20, 20, 0]]),
+    cardinal = ray_matrix(np.array([[-20, 0, 0, 20, 0, 0], [-20, 20, 0, 20, 20, 0]]),
                            shape, spacing, center - shape * spacing / 2)
     np.testing.assert_allclose(np.asarray(cardinal.sum(axis=1)).ravel(), [9, 0])
 
@@ -183,136 +183,129 @@ def test_history_preserves_subset_volumes_written_by_slice():
     assert not history.directory.exists()
 
 
-def test_reconstruction_workspace_listmode_and_convergence(tmp_path, monkeypatch):
-    tk = pytest.importorskip("tkinter")
-    from Gimntools.GimnRec.ui.app import ReconUI
+def test_reconstruction_workspace_listmode_and_convergence(window, tmp_path, monkeypatch):
+    from csv import DictReader
 
-    monkeypatch.setenv("GIMNTOOLS_DB", str(tmp_path / "app.db"))
-    try:
-        app = ReconUI(themed=True)
-    except tk.TclError as exc:
-        pytest.skip(f"Tk display unavailable: {exc}")
+    from Gimntools.GimnRec.ui.qt import em
+    from Gimntools.GimnRec.ui.qt.core import filedialog
+
+    app = window
 
     def immediate(_op, target, *args):
         target(*args)
         return True
 
-    try:
-        errors = []
-        monkeypatch.setattr(app, "start_worker", immediate)
-        monkeypatch.setattr(app, "error", errors.append)
-        monkeypatch.setattr("Gimntools.GimnRec.ui.app.messagebox.showerror",
-                            lambda *_args: pytest.fail("unexpected UI error"))
-        angles = (np.arange(30) + .5) * 6
-        ref = siddon_reconstructor(np.zeros((5, 21, 30)), sino_range_mm=21, fov_mm=21, verbose=False)
-        spot = np.zeros((21, 21))
-        spot[9:12, 9:12] = 20
-        noise = .2 + ref._project(spot, np.deg2rad(angles))
-        volume = np.stack([noise * w for w in (0.10, .50, 1., .50, .10)])
-        app.set_sinogram(volume, 21., 21., "PETSYS", detector_config={"slice_thickness_mm": 1.68},
-                         angles_override=angles, name="Point")
-        app._drain()
-        p = app.convergence_panel
-        p.iterations.set("1, 2")
-        p.subsets.set("1, 2")
-        p.matrix.set("23")
-        p.voxel.set("0.9")
-        p.compare_cor.set(True)
-        p._start()
-        app._drain()
-        assert not errors, errors
-        assert p.history.get() == "Point"
-        assert {row["case"] for row in p.results["Point"][0]} == {"Saved COR", "Estimated COR"}
-        history = app.iteration_panel.histories["Point"]
-        steps = history.runs["Saved COR", 2]
-        assert steps.shape == (5, 23, 23) and steps.spacing == (0.9, 0.9, 1.68)
-        assert not np.array_equal(steps.read(1, 1), steps.read(1, 2))
-        viewer = app.iteration_panel
-        viewer.mode.set("Source ROIs")
-        p._open_history()
-        assert app.recon_workspace.select() == str(viewer)
-        assert len(viewer.figure.axes[0].collections) == 2
-        roi_image = tmp_path / "roi.pdf"
-        monkeypatch.setattr("tkinter.filedialog.asksaveasfilename", lambda **_: str(roi_image))
-        viewer._save()
-        assert roi_image.read_bytes().startswith(b"%PDF")
-        app.recon_panel.v["method"].set("mlem")
-        app.recon_panel.v["iters"].set(1)
-        app.recon_panel._recon_async()
-        assert app.reconstructions[-1]["spacing"][2] == 1.68
+    errors = []
+    monkeypatch.setattr(app, "start_worker", immediate)
+    monkeypatch.setattr(app, "error", errors.append)
+    monkeypatch.setattr(app, "show_error", lambda *_args: pytest.fail("unexpected UI error"))
+    angles = (np.arange(30) + .5) * 6
+    ref = siddon_reconstructor(np.zeros((5, 21, 30)), sino_range_mm=21, fov_mm=21, verbose=False)
+    spot = np.zeros((21, 21))
+    spot[9:12, 9:12] = 20
+    noise = .2 + ref._project(spot, np.deg2rad(angles))
+    volume = np.stack([noise * w for w in (0.10, .50, 1., .50, .10)])
+    app.set_sinogram(volume, 21., 21., "PETSYS", detector_config={"slice_thickness_mm": 1.68},
+                     angles_deg=angles, name="Point")
+    app.drain()
+    p = app.convergence_panel
+    f = p.fields
+    f.iterations.set("1, 2")
+    f.subsets.set("1, 2")
+    f.matrix.set("23")
+    f.voxel.set("0.9")
+    f.compare_cor.set(True)
+    p._start()
+    app.drain()
+    assert not errors, errors
+    assert p.history.get() == "Point"
+    assert {row["case"] for row in p.results["Point"][0]} == {"Saved COR", "Estimated COR"}
+    viewer = app.iteration_panel
+    history = viewer.histories["Point"]
+    steps = history.runs["Saved COR", 2]
+    assert steps.shape == (5, 23, 23) and steps.spacing == (0.9, 0.9, 1.68)
+    assert not np.array_equal(steps.read(1, 1), steps.read(1, 2))
+    viewer.mode.set("Source ROIs")
+    p._open_history()
+    assert app.stack.currentWidget() is viewer
+    assert len(viewer.figure.axes[0].collections) == 2
+    roi_image = tmp_path / "roi.pdf"
+    monkeypatch.setattr(filedialog, "asksaveasfilename", staticmethod(lambda **_: str(roi_image)))
+    viewer._save()
+    assert roi_image.read_bytes().startswith(b"%PDF")
+    app.recon_panel.v["method"].set("mlem")
+    app.recon_panel.v["iters"].set(1)
+    app.recon_panel._recon_async()
+    app.drain()
+    assert app.reconstructions[-1]["spacing"][2] == 1.68
 
-        path = tmp_path / "coincidences.npz"
-        phases = np.linspace(0, 2 * np.pi, 32, endpoint=False)
-        delta = np.column_stack((10 * np.cos(phases), 10 * np.sin(phases), 2 * np.sin(2 * phases)))
-        np.savez(path, events=np.column_stack((-delta, np.full(32, 515), delta, np.full(32, 515))))
-        panel = app.listmode_panel
-        panel.path.set(str(path))
-        panel.matrix.set("11 11 9")
-        panel.voxel.set("1 1 1")
-        panel.iterations.set(2)
-        panel.psf_mode.set("3D Gaussian field")
-        panel._start()
-        app._drain()
-        assert not errors, errors
-        result = app.reconstructions[-1]
-        assert result["source"] == "coincidences" and result["volume"].shape == (9, 11, 11)
-        assert result["origin"] == (-5., -5., -4.)
-        assert result["geometry"]["sv_psf"] == "3D Gaussian SV-PSF"
-        assert app.recon_workspace.select() == str(app.recon_panel)
+    path = tmp_path / "coincidences.npz"
+    phases = np.linspace(0, 2 * np.pi, 32, endpoint=False)
+    delta = np.column_stack((10 * np.cos(phases), 10 * np.sin(phases), 2 * np.sin(2 * phases)))
+    np.savez(path, events=np.column_stack((-delta, np.full(32, 515), delta, np.full(32, 515))))
+    panel = app.listmode_panel
+    lf = panel.fields
+    lf.path.set(str(path))
+    lf.matrix.set("11 11 9")
+    lf.voxel.set("1 1 1")
+    lf.iterations.set(2)
+    lf.psf_mode.set("3D Gaussian field")
+    panel._start()
+    app.drain()
+    assert not errors, errors
+    result = app.reconstructions[-1]
+    assert result["source"] == "coincidences" and result["volume"].shape == (9, 11, 11)
+    assert result["origin"] == (-5., -5., -4.)
+    assert result["geometry"]["sv_psf"] == "3D Gaussian SV-PSF"
+    assert app.stack.currentWidget() is app.recon_panel
 
-        p.source.set(p.LISTMODE)
-        p.compare_cor.set(False)
-        p.matrix.set("13 11 9")
-        p.voxel.set("0.9 1.1 1.2")
-        p._start()
-        app._drain()
-        assert not errors, errors
-        steps = viewer.histories["coincidences"].runs["List mode", 2]
-        assert steps.read(2, 2).shape == (9, 11, 13)
-        assert steps.spacing == (0.9, 1.1, 1.2)
-        from csv import DictReader
-        from types import SimpleNamespace
-        from Gimntools.GimnRec.ui import em_panels
+    p.source.set(p.LISTMODE)
+    f.compare_cor.set(False)
+    f.matrix.set("13 11 9")
+    f.voxel.set("0.9 1.1 1.2")
+    p._start()
+    app.drain()
+    assert not errors, errors
+    steps = viewer.histories["coincidences"].runs["List mode", 2]
+    assert steps.read(2, 2).shape == (9, 11, 13)
+    assert steps.spacing == (0.9, 1.1, 1.2)
 
-        p.noise_metric.set("Both")
-        monkeypatch.setattr(em_panels, "BatchSelection",
-                            lambda _parent, entries, **_kwargs: SimpleNamespace(result=entries))
-        p._compare_results()
-        assert p.comparison == ("Point", "coincidences")
-        axes = np.asarray(p.figure.axes).reshape(4, 2)
-        assert [axis.get_title() for axis in axes[0]] == ["Point", "coincidences"]
-        assert [axis.get_ylabel() for axis in axes[:, 0]] == [
-            "Contrast (%)", "CNR", "Robust background CV (%)", "Classical background CV (%)"
-        ]
-        assert axes[2, 0].get_shared_y_axes().joined(*axes[2, :])
-        data = p.results["Point"][0]
-        signal = [row for row in data if row["case"] == "Saved COR" and row["source"] == 1 and row["subsets"] == 1]
-        np.testing.assert_allclose(axes[3, 0].lines[0].get_ydata(), [row["background_cv_pct"] for row in signal])
-        csv_path = tmp_path / "comparison.csv"
-        monkeypatch.setattr("tkinter.filedialog.asksaveasfilename", lambda **_: str(csv_path))
-        p._save_csv()
-        with csv_path.open() as stream:
-            rows = list(DictReader(stream))
-        assert {row["acquisition"] for row in rows} == {"Point", "coincidences"}
-        assert {"noise_pct", "background_cv_pct"}.issubset(rows[0])
-        figure_path = tmp_path / "comparison.pdf"
-        monkeypatch.setattr("tkinter.filedialog.asksaveasfilename", lambda **_: str(figure_path))
-        p._save_figure()
-        assert figure_path.read_bytes().startswith(b"%PDF")
-        p.history.set("Point")
-        p._select_single_result()
-        assert not p.comparison and len(p.figure.axes) == 3
+    f.noise_metric.set("Both")
+    monkeypatch.setattr(em, "select_entries", lambda _parent, entries, **_kwargs: entries)
+    p._compare_results()
+    assert p.comparison == ("Point", "coincidences")
+    axes = np.asarray(p.figure.axes).reshape(4, 2)
+    assert [axis.get_title() for axis in axes[0]] == ["Point", "coincidences"]
+    assert [axis.get_ylabel() for axis in axes[:, 0]] == [
+        "Contrast (%)", "CNR", "Robust background CV (%)", "Classical background CV (%)"
+    ]
+    assert axes[2, 0].get_shared_y_axes().joined(*axes[2, :])
+    data = p.results["Point"][0]
+    signal = [row for row in data if row["case"] == "Saved COR" and row["source"] == 1 and row["subsets"] == 1]
+    np.testing.assert_allclose(axes[3, 0].lines[0].get_ydata(), [row["background_cv_pct"] for row in signal])
+    csv_path = tmp_path / "comparison.csv"
+    monkeypatch.setattr(filedialog, "asksaveasfilename", staticmethod(lambda **_: str(csv_path)))
+    p._save_csv()
+    with csv_path.open() as stream:
+        rows = list(DictReader(stream))
+    assert {row["acquisition"] for row in rows} == {"Point", "coincidences"}
+    assert {"noise_pct", "background_cv_pct"}.issubset(rows[0])
+    figure_path = tmp_path / "comparison.pdf"
+    monkeypatch.setattr(filedialog, "asksaveasfilename", staticmethod(lambda **_: str(figure_path)))
+    p._save_figure()
+    assert figure_path.read_bytes().startswith(b"%PDF")
+    p.history.set("Point")
+    p._select_single_result()
+    assert not p.comparison and len(p.figure.axes) == 3
 
-        p.matrix.set("21")
-        p.voxel.set("1")
-        p.subsets.set("1")
-        p.iterations.set("1")
-        p.record_steps.set(False)
-        p._start_batch()
-        app._drain()
-        assert not errors, errors
-        assert len(p.comparison) == 2
-        assert p.comparison == ("Point_2", "coincidences_2")
-        assert len(p.figure.axes) == 8
-    finally:
-        app.destroy()
+    f.matrix.set("21")
+    f.voxel.set("1")
+    f.subsets.set("1")
+    f.iterations.set("1")
+    f.record_steps.set(False)
+    p._start_batch()
+    app.drain()
+    assert not errors, errors
+    assert len(p.comparison) == 2
+    assert p.comparison == ("Point_2", "coincidences_2")
+    assert len(p.figure.axes) == 8

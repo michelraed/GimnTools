@@ -61,70 +61,58 @@ def test_gate_listmode_prefers_recorded_angle_with_units_and_sparse_runs(tmp_pat
             np.testing.assert_allclose(pair, expected[:, [0, 2, 1]])
 
 
-def test_batch_root_export_and_reconstruction_keep_each_files_angles(tmp_path, monkeypatch):
-    tk = pytest.importorskip("tkinter")
-    from Gimntools.GimnRec.ui.app import ReconUI
+def test_batch_root_export_and_reconstruction_keep_each_files_angles(window, open_desktop, tmp_path, monkeypatch):
+    from Gimntools.GimnRec.ui.qt.core import filedialog
 
-    monkeypatch.setenv("GIMNTOOLS_DB", str(tmp_path / "desktop.db"))
-    try:
-        app = ReconUI()
-    except tk.TclError:
-        pytest.skip("Tk requires a display")
-    try:
-        app.withdraw()
-        monkeypatch.setattr(app, "start_worker", lambda operation, target, *args: (target(*args), True)[1])
-        errors = []
-        monkeypatch.setattr(app, "error", errors.append)
-        app.petsys.cfg_form._populate(_config("PETSYS"))
-        app.petsys.angles.set_data(HEADS, MAPPING)
-        paths = []
-        pose_lists = ([5., 25.], [11., 29., 58.])
-        for i, poses in enumerate(pose_lists):
-            folder = tmp_path / str(i)
-            folder.mkdir()
-            root = folder / "sample.root"
-            paths.append(str(root))
-            pixel = np.array([[-1.6, -1.6], [-1.6, 1.6], [1.6, -1.6], [1.6, 1.6]])
-            a, b = np.tile(pixel, (len(poses), 1)), np.tile(-pixel, (len(poses), 1))
-            _root(root, "tomographicCoincidences", {
-                "SiPMPosX_1": a[:, 0], "SiPMPosY_1": a[:, 1], "chipID_1": np.zeros(len(a), dtype=int),
-                "SiPMPosX_2": b[:, 0], "SiPMPosY_2": b[:, 1], "chipID_2": np.ones(len(a), dtype=int),
-                "energyCorrected_1": np.full(len(a), 511.), "energyCorrected_2": np.full(len(a), 511.),
-                "angleGantry_1": np.repeat(poses, len(pixel)),
-            })
-        broken = tmp_path / "broken.root"
-        broken.write_text("invalid file")
-        paths.insert(1, str(broken))
-        occupied = tmp_path / "sample_listmode.npz"
-        occupied.write_bytes(b"pre-existing")
-        monkeypatch.setattr("tkinter.filedialog.askopenfilenames", lambda **kw: tuple(paths))
-        monkeypatch.setattr("tkinter.filedialog.askdirectory", lambda **kw: str(tmp_path))
-        app.pseudo_panel._export_batch()
-        app._drain()
-        assert app.pseudo_panel.status.get() == "2/3 list-mode NPZ exported"
-        assert occupied.read_bytes() == b"pre-existing"
-        app.pseudo_panel._use()
-        panel = app.listmode_panel
-        assert len(panel.batch_paths) == 2
-        for path, poses in zip(panel.batch_paths, pose_lists):
-            with np.load(path) as archive:
-                np.testing.assert_allclose(np.unique(archive["pose_deg"]), poses)
-        panel.matrix.set("11 11 11")
-        panel.voxel.set("1 1 1")
-        panel.iterations.set(1)
-        panel._start_batch()
-        app._drain()
-        assert not errors
-        assert panel.result.get() == "2/2 list-mode acquisitions reconstructed"
-        assert [v["geometry"]["detector_model"]["positions"] for v in app.reconstructions] == [2, 3]
-        saved_paths = panel.batch_paths
-        app.session.flush()
-    finally:
-        app.destroy()
-    restored = ReconUI()
-    try:
-        restored.withdraw()
-        assert restored.listmode_panel.batch_paths == saved_paths
-        assert set(restored.listmode_panel.jobs.set(str(path), "state") for path in saved_paths) == {"Ready"}
-    finally:
-        restored.destroy()
+    app = window
+    monkeypatch.setattr(app, "start_worker", lambda operation, target, *args: (target(*args), True)[1])
+    errors = []
+    monkeypatch.setattr(app, "error", errors.append)
+    app.petsys.cfg_form._populate(_config("PETSYS"))
+    app.petsys.angles.set_data(HEADS, MAPPING)
+    paths = []
+    pose_lists = ([5., 25.], [11., 29., 58.])
+    for i, poses in enumerate(pose_lists):
+        folder = tmp_path / str(i)
+        folder.mkdir()
+        root = folder / "sample.root"
+        paths.append(str(root))
+        pixel = np.array([[-1.6, -1.6], [-1.6, 1.6], [1.6, -1.6], [1.6, 1.6]])
+        a, b = np.tile(pixel, (len(poses), 1)), np.tile(-pixel, (len(poses), 1))
+        _root(root, "tomographicCoincidences", {
+            "SiPMPosX_1": a[:, 0], "SiPMPosY_1": a[:, 1], "chipID_1": np.zeros(len(a), dtype=int),
+            "SiPMPosX_2": b[:, 0], "SiPMPosY_2": b[:, 1], "chipID_2": np.ones(len(a), dtype=int),
+            "energyCorrected_1": np.full(len(a), 511.), "energyCorrected_2": np.full(len(a), 511.),
+            "angleGantry_1": np.repeat(poses, len(pixel)),
+        })
+    broken = tmp_path / "broken.root"
+    broken.write_text("invalid file")
+    paths.insert(1, str(broken))
+    occupied = tmp_path / "sample_listmode.npz"
+    occupied.write_bytes(b"pre-existing")
+    monkeypatch.setattr(filedialog, "askopenfilenames", staticmethod(lambda **kw: tuple(paths)))
+    monkeypatch.setattr(filedialog, "askdirectory", staticmethod(lambda **kw: str(tmp_path)))
+    app.pseudo_panel._export_batch()
+    app.drain()
+    assert app.pseudo_panel.status.get() == "2/3 list-mode NPZ exported"
+    assert occupied.read_bytes() == b"pre-existing"
+    app.pseudo_panel._use()
+    panel = app.listmode_panel
+    assert len(panel.batch_paths) == 2
+    for path, poses in zip(panel.batch_paths, pose_lists):
+        with np.load(path) as archive:
+            np.testing.assert_allclose(np.unique(archive["pose_deg"]), poses)
+    panel.fields.matrix.set("11 11 11")
+    panel.fields.voxel.set("1 1 1")
+    panel.fields.iterations.set(1)
+    panel._start_batch()
+    app.drain()
+    assert not errors
+    assert panel.result.get() == "2/2 list-mode acquisitions reconstructed"
+    assert [v["geometry"]["detector_model"]["positions"] for v in app.reconstructions] == [2, 3]
+    saved_paths = panel.batch_paths
+    app.session.flush()
+    app.close()
+    restored = open_desktop(db=tmp_path / "desktop.db")
+    assert restored.listmode_panel.batch_paths == saved_paths
+    assert {restored.listmode_panel.jobs.set(str(path), "Status") for path in saved_paths} == {"Ready"}

@@ -119,7 +119,7 @@ def simulate_voxel(geometry, output, *, pose, voxel, primaries, seed, energy_win
     import json
     import uproot
 
-    from Gimntools.GimnRec.physical_response import _dimensions
+    from Gimntools.GimnRec.physical_response import archive_dimensions
 
     gate = _open_gate()
     window = energy_window if energy_window is not None else geometry["detector"]["energy_window_kev"]
@@ -128,7 +128,7 @@ def simulate_voxel(geometry, output, *, pose, voxel, primaries, seed, energy_win
     expected = geometry["detector"]["energy_window_kev"]
     if all(v is not None for v in expected) and list(window) != expected:
         raise ValueError("Calibration energy window differs from the acquisition plan")
-    poses, voxels, _, crystals = _dimensions(geometry)
+    poses, voxels, _, crystals = archive_dimensions(geometry)
     with TemporaryDirectory(prefix="gimntools-gate-") as directory:
         sim, stats, channels = _simulation(gate, geometry, pose, voxel, primaries, seed, directory)
         sim.run()

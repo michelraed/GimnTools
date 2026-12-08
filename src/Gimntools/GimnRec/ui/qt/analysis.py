@@ -18,12 +18,9 @@ from PySide6.QtWidgets import (
 
 from Gimntools.GimnRec.quality_metrics import roi_metrics
 from Gimntools.GimnRec.ui.qt.core import (
-    SplitLayout,
-    ImageControls, PlotView, ScrollColumn, Section, SessionToolbar, SliceSlider, Table, Var, bind, button,
-    filedialog, hint, messagebox, row as hbox,
+    ImageControls, PlotView, ScrollColumn, Section, SessionToolbar, SliceSlider, SplitLayout, Table, Var, bind,
+    button, choice_box, filedialog, hint, messagebox, row as hbox, set_choices,
 )
-from Gimntools.GimnRec.ui.qt.em import choice_box, set_choices
-from Gimntools.GimnRec.ui.rendering import show_image
 
 
 def _radios(var, options, command=None, horizontal=False):
@@ -415,7 +412,7 @@ class NemaPanel(QWidget):
         vmin, vmax = self.ctrl.clim(data, im["array"])
         self.fig.clear()
         self.ax = self.fig.add_subplot(111)
-        show_image(self.app, self.ax, data, cmap=self.ctrl.get_cmap(), vmin=vmin, vmax=vmax)
+        self.ax.imshow(data, cmap=self.ctrl.get_cmap(), vmin=vmin, vmax=vmax)
         self.ax.set_title(f"{im['name']} · {plane} · slice {self.current_slice}", fontsize=9)
         self.ax.axis('off')
         for i, roi in enumerate(im["rois"]):
@@ -1442,7 +1439,7 @@ class PlotReconPanel(QWidget):
                     vmin = shared[i][0] if vmin is None else vmin
                     vmax = shared[i][1] if vmax is None else vmax
 
-                im = show_image(self.app, ax, p["data"], cmap=cmap, origin="lower",
+                im = ax.imshow(p["data"], cmap=cmap, origin="lower",
                                 extent=p["ext"], vmin=vmin, vmax=vmax,
                                 aspect="auto" if kind == "sinogram" else aspect)
 

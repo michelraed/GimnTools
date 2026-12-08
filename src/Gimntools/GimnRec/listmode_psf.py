@@ -8,7 +8,7 @@ import numpy as np
 from scipy.interpolate import RegularGridInterpolator
 from scipy.sparse import coo_matrix, csr_matrix, vstack
 
-from Gimntools.GimnRec.detector_response import _axis
+from Gimntools.GimnRec.detector_response import lut_axis
 from Gimntools.GimnRec.reconstruction_backend import sparse_product
 
 
@@ -151,8 +151,8 @@ def _calibrated_lut(shape, spacing, center, path):
         provenance = lut["provenance"]
         if provenance.shape or provenance.dtype.kind not in "US" or not provenance.item().strip():
             raise ValueError("List-mode SV-PSF LUT requires a provenance description")
-        fields = tuple(_axis(lut, f"{axis}_mm") for axis in dims)
-        shifts = tuple(_axis(lut, f"d{axis}_mm") for axis in dims)
+        fields = tuple(lut_axis(lut, f"{axis}_mm") for axis in dims)
+        shifts = tuple(lut_axis(lut, f"d{axis}_mm") for axis in dims)
         kernels = np.asarray(lut["kernels"], dtype=float)
     if (kernels.shape != tuple(map(len, fields + shifts)) or np.any(kernels < 0)
             or not np.isfinite(kernels).all()
@@ -169,9 +169,9 @@ def _calibrated_lut(shape, spacing, center, path):
 
 def prepare_listmode_psf(shape, spacing, center, settings, detector_config=None):
     """Build the image-space operator on the selected grid."""
-    from Gimntools.GimnRec.listmode import _volume_grid
+    from Gimntools.GimnRec.listmode import volume_grid
 
-    shape_xyz, spacing, center, _ = _volume_grid(shape, spacing, center)
+    shape_xyz, spacing, center, _ = volume_grid(shape, spacing, center)
     shape = tuple(shape_xyz[::-1])
     if settings.get("lut"):
         return _calibrated_lut(shape, spacing, center, settings["lut"])

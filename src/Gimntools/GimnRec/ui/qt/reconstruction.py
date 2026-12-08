@@ -13,16 +13,14 @@ from Gimntools.GimnRec.detector_response import (
     CRYSTAL_MATERIALS, CRYSTAL_MU_511, DEFAULT_FACE_WIDTH_MM, crystal_material,
 )
 from Gimntools.GimnRec.filters import FBP_WINDOWS, PAD_MODES
+from Gimntools.GimnRec.reconstruct import RECON_DEFAULTS, RESPONSE_MODES, axial_spacing, snapshot
 from Gimntools.GimnRec.ui.qt.core import (
     PersistentSplitter, SplitLayout,
     Form, ImageControls, PlotView, ScrollColumn, Section, SliceSlider, Table, Var, bind, button,
     filedialog, hint, messagebox, row, select_entries,
 )
-from Gimntools.GimnRec.ui.rendering import show_image
 
 METHOD_OPTIONS = ["osem", "mlem", "fbp"]
-RESPONSE_MODES = ["Conventional", "Existing radial Gaussian", "DOI-aware", "Spatially variant PSF",
-                  "Automatic SV-PSF", "DOI + residual SV response", "Analytical detector response"]
 
 
 class SinogramPanel(QWidget):
@@ -247,7 +245,7 @@ class SinogramPanel(QWidget):
         self.ax = self.fig.add_subplot(111)
         self._cor_line = self._axis_line = None
         r = self.app.sino_range_mm or 1.0
-        artist = show_image(self.app, self.ax, img, aspect="auto", origin="lower", cmap=self.ctrl.get_cmap(),
+        artist = self.ax.imshow(img, aspect="auto", origin="lower", cmap=self.ctrl.get_cmap(),
                             extent=[0, 180, -r / 2, r / 2], vmin=vmin, vmax=vmax, interpolation="nearest")
         self.fig.colorbar(artist, ax=self.ax, label="counts")
         self.ax.set_xlabel("Angle (deg)")
@@ -268,7 +266,11 @@ class ReconstructionPanel(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         self.var_sino = Var("")
-        self.backend = Var("CPU")
+        # One Var per reconstruction option; doi_* mirror the selected sinogram's crystal setup.
+        self.v = {key: Var(value) for key, value in RECON_DEFAULTS.items()}
+        self.v.update(doi_material=Var("LYSO"), doi_mu=Var(str(CRYSTAL_MU_511["LYSO"])),
+                      doi_face=Var(str(DEFAULT_FACE_WIDTH_MM)))
+        self.backend = self.v["backend"]
         self.sino_combo = QComboBox()
         self.sino_combo.setPlaceholderText("Build or load a sinogram first")
         self.sino_combo.setMinimumContentsLength(24)
@@ -294,23 +296,6 @@ class ReconstructionPanel(QWidget):
         split.addWidget(self.ctrl_scroll)
         ctrl = self.ctrl_scroll
 
-        self.v = {
-            "method": Var("osem"), "iters": Var(10), "backend": self.backend,
-            "subsets": Var(4), "gevery": Var(5), "em_relaxation": Var(1.0), "ratio_cap": Var(1e6),
-            "sensitivity_pct": Var("auto"), "gsigma": Var(0.4), "use_psf": Var(False),
-            "fwhm": Var(3.0), "legacy": Var(False),
-            "grid_mode": Var("sampled field"), "n_img": Var(128), "voxel_mm": Var(0.5),
-            "model_coverage": Var(True),
-            "rays_auto": Var(True), "rays_per_bin": Var(1), "bp_chunks": Var(1),
-            "cor_mm": Var(0.0),
-            "fbp_window": Var("ramp"), "fbp_cutoff": Var(1.0), "fbp_order": Var(5),
-            "fbp_hard_cut": Var(True), "fbp_pad_mode": Var("pow2"), "fbp_pad_factor": Var(2),
-            "fbp_interp": Var("none"), "fbp_interp_factor": Var(2), "fbp_legacy_scale": Var(False),
-            "zoom": Var(1),
-            "response_mode": Var("Conventional"), "doi_material": Var("LYSO"),
-            "doi_mu": Var(str(CRYSTAL_MU_511["LYSO"])), "doi_face": Var(str(DEFAULT_FACE_WIDTH_MM)),
-            "doi_face_order": Var("auto"), "doi_depth_order": Var("3"), "sv_lut": Var(""),
-        }
         v = self.v
 
         box = ctrl.add(Section("Algorithm"))
@@ -548,7 +533,7 @@ class ReconstructionPanel(QWidget):
                               self.var_recon_name.get())
 
     def _snapshot(self):
-        return {key: SimpleNamespace(get=lambda value=var.get(): value) for key, var in self.v.items()}
+        return snapshot(self.v)
 
     def _recon_batch(self):
         entries = tuple(self.app.sinograms)
@@ -652,7 +637,7 @@ class ReconstructionPanel(QWidget):
         nx = self.app.volume.shape[2] if self.app.volume is not None else 128
         dxy = self.app.fov_mm / nx if self.app.fov_mm else 1.0
         entry = self.app.get_sinogram(self.app.current_sino_name)
-        dz = self.app._axial_spacing(entry, dxy) if entry else dxy
+        dz = axial_spacing(entry, dxy) if entry else dxy
         return dxy, dxy, dz / (getattr(self.app, "vol_zoom", 1) or 1)
 
     def on_new_volume(self):
@@ -711,7 +696,7 @@ class ReconstructionPanel(QWidget):
             (self.ax_sa, v[:, :, x], f"Sagittal · X {x}", y_range + z_range, ("y (mm)", "z (mm)")),
         ]):
             vmin, vmax = self.ctrl.clim(img, v, update_display=(i == 0))
-            artist = show_image(self.app, ax, img, cmap=cmap, origin="lower", extent=ext, aspect="equal",
+            artist = ax.imshow(img, cmap=cmap, origin="lower", extent=ext, aspect="equal",
                                 vmin=vmin, vmax=vmax)
             ax.set_title(title, fontsize=9)
             ax.set_xlabel(labels[0], fontsize=8)

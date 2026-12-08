@@ -1,6 +1,5 @@
 import numpy as np
 from numba import njit
-import math
 
 @njit
 def convert_crystal_to_xy(crystal_id, n_columns=8, n_rows=8):

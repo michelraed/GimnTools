@@ -251,45 +251,48 @@ def test_doi_symmetry_and_resolution_variation(tmp_path):
     assert not np.allclose(a / a.sum(), b / b.sum())
 
 
-def test_gui_build_then_reconstruct_with_combined_response(tmp_path, monkeypatch):
-    tk = pytest.importorskip("tkinter")
-    from Gimntools.GimnRec.ui.app import ReconUI
+def wait_idle(window, qapp, timeout=120):
+    import time
+    end = time.time() + timeout
+    while time.time() < end:
+        window.drain()
+        qapp.processEvents()
+        if window._active_task is None and window._q.empty():
+            return
+        time.sleep(0.02)
+    raise TimeoutError(window._active_task)
 
-    monkeypatch.setenv("GIMNTOOLS_DB", str(tmp_path / "profiles.db"))
-    try:
-        app = ReconUI()
-    except tk.TclError as exc:
-        pytest.skip(f"Tk display unavailable: {exc}")
-    try:
-        errors = []
-        app.error = errors.append
-        app.start_worker = lambda _name, worker, *args: worker(*args)
-        cfg, detector_angles, mapping = setup_geometry("PETSYS")
-        root = tmp_path / "measurement.root"
-        write_root(root, "PETSYS")
-        app.petsys.cfg_form._populate(cfg)
-        app.petsys.angles.set_data(detector_angles, mapping)
-        app.petsys.var_meas.set(str(root))
-        app.petsys.var_sino_threads.set(2)
-        app.petsys._build_async()
-        assert not errors, errors
-        panel = app.recon_panel
-        panel.var_sino.set(app.sinograms[-1]["name"])
-        for key, value in dict(method="mlem", iters=1, gevery=0, doi_face="3",
-                               doi_mu="0.08", sv_lut=str(lut_file(tmp_path)),
-                               response_mode="DOI + residual SV response").items():
-            panel.v[key].set(value)
-        with pytest.warns(UserWarning, match="SV-PSF"):
-            panel._recon_async()
-        assert not errors, errors
-        result = app.reconstructions[-1]
-        model = result["geometry"]["detector_response"]
-        assert result["volume"].max() > 0
-        assert model["acquisition"]["detector_angles"] == detector_angles
-        assert model["acquisition"]["detector_config"]["radius"] == cfg["radius"]
-        assert model["lut"]["doi_included"] is False
-    finally:
-        app.destroy()
+
+def test_gui_build_then_reconstruct_with_combined_response(window, qapp, tmp_path, monkeypatch):
+    errors = []
+    monkeypatch.setattr(window, "show_error", errors.append)
+    cfg, detector_angles, mapping = setup_geometry("PETSYS")
+    root = tmp_path / "measurement.root"
+    write_root(root, "PETSYS")
+    petsys = window.petsys
+    petsys.cfg_form._populate(cfg)
+    petsys.angles.set_data(detector_angles, mapping)
+    petsys.var_meas.set(str(root))
+    petsys.var_sino_threads.set(2)
+    petsys._build_async()
+    wait_idle(window, qapp)
+    assert not errors, errors
+    panel = window.recon_panel
+    panel.var_sino.set(window.sinograms[-1]["name"])
+    for key, value in dict(method="mlem", iters=1, gevery=0, doi_face="3",
+                           doi_mu="0.08", sv_lut=str(lut_file(tmp_path)),
+                           response_mode="DOI + residual SV response").items():
+        panel.v[key].set(value)
+    with pytest.warns(UserWarning, match="SV-PSF"):
+        panel._recon_async()
+        wait_idle(window, qapp)
+    assert not errors, errors
+    result = window.reconstructions[-1]
+    model = result["geometry"]["detector_response"]
+    assert result["volume"].max() > 0
+    assert model["acquisition"]["detector_angles"] == detector_angles
+    assert model["acquisition"]["detector_config"]["radius"] == cfg["radius"]
+    assert model["lut"]["doi_included"] is False
 
 
 def test_petsys_parallel_batches_preserve_counts_and_event_order(tmp_path):
@@ -631,60 +634,56 @@ def test_depth_auto_matches_resolved_order_and_improves_gated_reference():
 
 
 @pytest.mark.parametrize("use_lut", [True, False])
-def test_automatic_psf_reconstructs_and_saves_the_fitted_map(tmp_path, monkeypatch, use_lut):
-    tk = pytest.importorskip("tkinter")
+def test_automatic_psf_reconstructs_and_saves_the_fitted_map(window, qapp, tmp_path, monkeypatch, use_lut):
     from Gimntools.GimnRec import analytical_response
-    from Gimntools.GimnRec.ui import app as ui
+    from Gimntools.GimnRec.ui.qt.core import filedialog
 
     monkeypatch.setattr(analytical_response, "DEFAULT_LUT_FIT_TOLERANCE", 1.1 if use_lut else 0.)
-    monkeypatch.setenv("GIMNTOOLS_DB", str(tmp_path / "profiles.db"))
-    try:
-        app = ui.ReconUI()
-    except tk.TclError as exc:
-        pytest.skip(f"Tk display unavailable: {exc}")
-    try:
-        errors = []
-        monkeypatch.setattr(app, "error", errors.append)
-        cfg, det, mapping = setup_geometry("GATE")
-        acq = acquisition_geometry("gate-automatic", cfg, det, mapping, "y", -30. * np.arange(6))
-        r = siddon_reconstructor(np.zeros((1, 7, 42)), fov_mm=13.44, sino_range_mm=13.44, verbose=False)
-        angles = angle_centers(r)
-        reference = DetectorResponse(r, angles, ResponseSettings(.08184, 3., analytical=True), acq)
-        image = np.zeros((7, 7))
-        image[3, 3] = 1000.
-        counts = reference.operators()[0](image)
-        app.set_sinogram(counts[None], r.fov_mm, r.sino_range, "GATE", detector_config=cfg,
-                         acquisition=acq, angles_override=angles, name="Automatic")
-        p = app.recon_panel
-        p.refresh_sino_list(select="Automatic")
-        p.v["method"].set("mlem")
-        p.v["iters"].set(2)
-        p.v["response_mode"].set("Automatic SV-PSF")
-        p.v["sv_lut"].set("")
-        warning = "SV-PSF" if use_lut else "fit exceeds the error threshold"
-        with pytest.warns(UserWarning, match=warning):
-            app.run_recon(p._snapshot(), "Automatic")
-        assert not errors, errors
-        result = app.reconstructions[-1]
-        settings = result["geometry"]["detector_response"]
-        assert settings["automatic_psf"]["used_lut"] == use_lut
-        if use_lut:
-            assert settings["lut"]["source"] == "automatic"
-        else:
-            assert settings["analytical"]
-        assert np.isfinite(result["volume"]).all() and result["volume"].max() > 0
-        assert not list(tmp_path.glob("*.npz"))
-        path = tmp_path / "generated_psf.npz"
-        monkeypatch.setattr(ui.filedialog, "asksaveasfilename", lambda **_: str(path))
-        p.on_new_volume()
-        assert "disabled" not in p.save_psf.state()
-        p.save_psf.invoke()
-        assert path.read_bytes() == result["psf_lut_bytes"]
-        with np.load(path, allow_pickle=False) as data:
-            assert data["source_efficiency"].shape == (7, 7)
-        if not use_lut:
-            p.v["response_mode"].set("Analytical detector response")
-            app.run_recon(p._snapshot(), "Automatic")
-            np.testing.assert_allclose(result["volume"], app.reconstructions[-1]["volume"])
-    finally:
-        app.destroy()
+    errors = []
+    monkeypatch.setattr(window, "show_error", errors.append)
+    cfg, det, mapping = setup_geometry("GATE")
+    acq = acquisition_geometry("gate-automatic", cfg, det, mapping, "y", -30. * np.arange(6))
+    r = siddon_reconstructor(np.zeros((1, 7, 42)), fov_mm=13.44, sino_range_mm=13.44, verbose=False)
+    angles = angle_centers(r)
+    reference = DetectorResponse(r, angles, ResponseSettings(.08184, 3., analytical=True), acq)
+    image = np.zeros((7, 7))
+    image[3, 3] = 1000.
+    counts = reference.operators()[0](image)
+    window.set_sinogram(counts[None], r.fov_mm, r.sino_range, "GATE", detector_config=cfg,
+                        acquisition=acq, angles_deg=angles, name="Automatic")
+    window.drain()
+    p = window.recon_panel
+    p.refresh_sino_list(select="Automatic")
+    p.v["method"].set("mlem")
+    p.v["grid_mode"].set("sinogram")   # the Qt default is "sampled field"; the 7x7 map assertion needs the sinogram grid
+    p.v["iters"].set(2)
+    p.v["response_mode"].set("Automatic SV-PSF")
+    p.v["sv_lut"].set("")
+    warning = "SV-PSF" if use_lut else "fit exceeds the error threshold"
+    with pytest.warns(UserWarning, match=warning):
+        window.run_recon(p._snapshot(), "Automatic")
+    window.drain()
+    qapp.processEvents()
+    assert not errors, errors
+    result = window.reconstructions[-1]
+    settings = result["geometry"]["detector_response"]
+    assert settings["automatic_psf"]["used_lut"] == use_lut
+    if use_lut:
+        assert settings["lut"]["source"] == "automatic"
+    else:
+        assert settings["analytical"]
+    assert np.isfinite(result["volume"]).all() and result["volume"].max() > 0
+    assert not list(tmp_path.glob("*.npz"))
+    path = tmp_path / "generated_psf.npz"
+    monkeypatch.setattr(filedialog, "asksaveasfilename", staticmethod(lambda **_: str(path)))
+    p.on_new_volume()
+    assert p.save_psf.isEnabled()
+    p.save_psf.click()
+    assert path.read_bytes() == result["psf_lut_bytes"]
+    with np.load(path, allow_pickle=False) as data:
+        assert data["source_efficiency"].shape == (7, 7)
+    if not use_lut:
+        p.v["response_mode"].set("Analytical detector response")
+        window.run_recon(p._snapshot(), "Automatic")
+        window.drain()
+        np.testing.assert_allclose(result["volume"], window.reconstructions[-1]["volume"])

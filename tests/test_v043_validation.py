@@ -6,41 +6,11 @@ import json
 import numpy as np
 import pytest
 from Gimntools.GimnRec.reconstructor import siddon_reconstructor
-from Gimntools.GimnRec.reconstruction_v2 import (apply_cor_shift,
-                                                       apply_angular_offset,
-                                                       process_file_v2)
+from Gimntools.GimnRec.reconstruction_v2 import process_file_v2
 from Gimntools.GimnRec.filters import interpolate_distance, smooth_angular, ramLak
 from Gimntools.GimnRec.quality_metrics import measure_point_source
 from Gimntools.GimnRec.systemSpace import SiPM
 from Gimntools.GimnRec.sinogramer import convert_crystal_to_xy
-
-
-def test_radon_180_parity_for_positive_and_negative_shift():
-    sino = np.zeros((1, 9, 18))
-    sino[0, 7, -1] = 100
-    theta = (np.arange(18) + .5) * 10
-    a = apply_angular_offset(sino, theta, 10)
-    assert a[0, 1, 0] == 100
-    assert a.sum() == pytest.approx(100)
-    b = apply_angular_offset(a, theta, -10)
-    np.testing.assert_allclose(b, sino, atol=1e-12)
-
-
-@pytest.mark.parametrize('phi', [-47, -10, 10, 49, 180, 360])
-def test_radon_offset_conserves_nonnegative_counts(phi):
-    rng = np.random.default_rng(41)
-    sino = rng.uniform(0, 10, (2, 17, 18))
-    shifted = apply_angular_offset(sino, (np.arange(18)+.5)*10, phi)
-    assert shifted.min() >= 0
-    assert shifted.sum() == pytest.approx(sino.sum(), rel=1e-13)
-
-
-def test_cor_interpolation_does_not_create_negative_counts():
-    s = np.zeros((1, 17, 6)); s[0, 8, :] = 100
-    result = apply_cor_shift(s, .45, -.14, np.arange(17)-8,
-                             (np.arange(6)+.5)*30)
-    assert result.min() >= 0
-    assert np.all(np.isfinite(result))
 
 
 def test_conservative_gui_path_not_cubic():
@@ -48,13 +18,6 @@ def test_conservative_gui_path_not_cubic():
     r = interpolate_distance(s, n_out=44, kind='conservative')
     assert r.min() >= 0
     assert r.sum() == pytest.approx(s.sum(), rel=1e-12)
-    from pathlib import Path
-    # Headless-compatible source audit: the GUI must not use cubic for counts.
-    gui_source = (Path(__file__).resolve().parents[1] / 'src' / 'Gimntools' /
-                  'GimnRec' / 'ui' / 'app.py').read_text()
-    for name in ('class GatePanel', 'class PetsysPanel'):
-        section = gui_source.split(name, 1)[1].split('class ', 1)[0]
-        assert 'kind="cubic"' not in section
 
 
 @pytest.mark.parametrize('side',[8, 16, 32])

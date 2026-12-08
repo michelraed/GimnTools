@@ -35,7 +35,7 @@ def _clip(lo, hi, position, direction, lower, upper):
 
 
 @njit(cache=True)
-def _crystal_trace(p, d, lower, upper, grid, pitch, pixels, face, travel,
+def crystal_trace(p, d, lower, upper, grid, pitch, pixels, face, travel,
                    center_hits, segmented):
     """Find the first interaction or the total active path when travel is infinite."""
     lo, hi = 0., np.inf
@@ -100,7 +100,7 @@ def _crystal_trace(p, d, lower, upper, grid, pitch, pixels, face, travel,
 @njit(cache=True)
 def _interaction(p, d, lower, upper, grid, pitch, pixels, face, travel,
                  center_hits, segmented):
-    distance, hit, _ = _crystal_trace(p, d, lower, upper, grid, pitch, pixels, face,
+    distance, hit, _ = crystal_trace(p, d, lower, upper, grid, pitch, pixels, face,
                                      travel, center_hits, segmented)
     return distance, hit
 

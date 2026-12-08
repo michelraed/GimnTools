@@ -86,7 +86,6 @@ Typical usage:
 import os
 import json
 import numpy as np
-import matplotlib.pyplot as plt
 from scipy.optimize import least_squares
 
 
@@ -495,32 +494,6 @@ def joint_calibration(file_specs, bg_file, detector_config,
 #  Report visualization
 # ---------------------------------------------------------------------------
 
-def plot_calibration_report(report, save_path=None):
-    """Plot observed/predicted centroids and residuals per file."""
-    n = len(report['files'])
-    fig, axes = plt.subplots(2, n, figsize=(5*n, 7), squeeze=False)
-    for j, fi in enumerate(report['files']):
-        ax_top = axes[0, j]; ax_bot = axes[1, j]
-        ang = fi['angles_deg']
-        ax_top.plot(ang, fi['centroids_obs'], 'b.', ms=3, label='Observed')
-        ax_top.plot(ang, fi['centroids_pred'], 'r-', lw=1.5, label='Predicted')
-        ax_top.set_xlabel("Angle (deg)"); ax_top.set_ylabel("Radial centroid (mm)")
-        ax_top.set_title(f"{fi['label']}")
-        ax_top.grid(alpha=0.3); ax_top.legend(fontsize=8)
-
-        ax_bot.plot(ang, fi['residual'], 'k.', ms=3)
-        ax_bot.axhline(0, c='r', ls='--', lw=0.8)
-        ax_bot.set_xlabel("Angle (deg)"); ax_bot.set_ylabel("Residual (mm)")
-        ax_bot.set_title(f"RMS = {fi['rms_residual_mm']:.3f} mm")
-        ax_bot.grid(alpha=0.3)
-    fig.suptitle("Joint calibration — observed vs model",
-                  fontsize=13, y=1.02)
-    plt.tight_layout()
-    if save_path:
-        plt.savefig(save_path, dpi=150, bbox_inches='tight')
-    plt.show()
-
-
 # ---------------------------------------------------------------------------
 #  Persistence
 # ---------------------------------------------------------------------------
@@ -558,107 +531,3 @@ def load_calibration(path):
 # ---------------------------------------------------------------------------
 #  Characterization of the flood phantom (NOT used for normalization)
 # ---------------------------------------------------------------------------
-
-def characterize_flood_phantom(flood_file, detector_config, detectors_angles,
-                                 parameters, rsectors,
-                                 coincidence_to_lor_fn,
-                                 interpolate_distance_fn, smooth_angular_fn,
-                                 n_dist_out=128, angular_sigma=0.5,
-                                 save_path=None):
-    """
-    Characterize the phantom used as flood, WITHOUT using it as a
-    normalization source.
-
-    Reports:
-      - Effective centre-of-mass position of the phantom
-      - Tilt indication (angular variation of the centroid vs an ideal
-        sinusoid)
-      - Effective-size estimate (FWHM of the radial distribution)
-
-    It is documented here that this phantom is not appropriate for
-    detector-to-detector normalization (asymmetry + off-centring + coupled
-    rotation).
-    """
-    print("="*70)
-    print("  FLOOD-PHANTOM CHARACTERIZATION (diagnostic, NOT normalization)")
-    print("="*70)
-
-    sino_2d, dist, ang_deg, sl_range = build_calibration_sinogram(
-        flood_file, None, detector_config, detectors_angles,
-        parameters, rsectors,
-        coincidence_to_lor_fn, interpolate_distance_fn, smooth_angular_fn,
-        n_dist_out=n_dist_out, angular_sigma=angular_sigma,
-    )
-
-    cents = centroid_per_angle(sino_2d, dist)
-    valid = np.isfinite(cents)
-    ang_rad = np.deg2rad(ang_deg)
-
-    # Simple sinusoid fit to estimate (cx, cy) and b
-    M = np.column_stack([
-        np.cos(ang_rad[valid]),
-        np.sin(ang_rad[valid]),
-        np.ones(valid.sum()),
-    ])
-    sol, *_ = np.linalg.lstsq(M, cents[valid], rcond=None)
-    cx_eff, cy_eff, b = float(sol[0]), float(sol[1]), float(sol[2])
-
-    fit = cx_eff*np.cos(ang_rad) + cy_eff*np.sin(ang_rad) + b
-    residual = cents - fit
-    rms = float(np.sqrt(np.nanmean(residual[valid] ** 2)))
-
-    # Effective-size estimate: typical width of the radial distribution
-    # at each angle, from the second moment
-    widths = []
-    for th in range(sino_2d.shape[1]):
-        col = sino_2d[:, th].astype(np.float64)
-        s = col.sum()
-        if s > 1e-9:
-            mean_r = (dist * col).sum() / s
-            var_r  = (col * (dist - mean_r)**2).sum() / s
-            if var_r > 0:
-                widths.append(2.355 * np.sqrt(var_r))  # Gaussian-equivalent FWHM
-    fwhm_typ = float(np.median(widths)) if widths else float('nan')
-
-    print(f"\n  Effective centre of mass: ({cx_eff:+.2f}, {cy_eff:+.2f}) mm")
-    print(f"  Constant offset b:        {b:+.3f} mm")
-    print(f"  Sinusoid residual RMS:    {rms:.3f} mm")
-    print(f"  Typical radial width:     {fwhm_typ:.2f} mm (eq. FWHM)")
-    print()
-    print("  CONCLUSIONS:")
-    print("  - If (cx, cy) != (0, 0), the phantom was off-centred with respect to the COR.")
-    print("  - If the residual RMS is large, the phantom shape leaves a")
-    print("    non-sinusoidal geometric signature in the sinogram (expected for a square/cube).")
-    print("  - This phantom is NOT appropriate for per-bin (r, theta) normalization;")
-    print("    that requires an acquisition with a uniform cylindrical source,")
-    print("    centred and STATIC with respect to the laboratory.")
-
-    if save_path:
-        fig, axes = plt.subplots(1, 3, figsize=(15, 4))
-        sino_range_mm = detector_config.get("sino_range_mm",
-                                              detector_config["crystal_size"][1])
-        axes[0].imshow(sino_2d, aspect='auto', origin='lower', cmap='hot',
-                        extent=[0, 180, -sino_range_mm/2, sino_range_mm/2])
-        axes[0].set_xlabel("Angle (deg)"); axes[0].set_ylabel("r (mm)")
-        axes[0].set_title("Phantom sinogram (central slice)")
-        axes[1].plot(ang_deg, cents, 'b.', ms=3, label='Measured centroid')
-        axes[1].plot(ang_deg, fit, 'r-', lw=1.5,
-                      label=f"Sinusoid: ({cx_eff:+.2f},{cy_eff:+.2f})")
-        axes[1].set_xlabel("Angle (deg)"); axes[1].set_ylabel("Radial centroid (mm)")
-        axes[1].set_title("Centroid vs angle"); axes[1].legend(); axes[1].grid(alpha=0.3)
-        axes[2].plot(ang_deg, residual, 'k.', ms=3)
-        axes[2].axhline(0, c='r', ls='--', lw=0.8)
-        axes[2].set_xlabel("Angle (deg)"); axes[2].set_ylabel("Residual (mm)")
-        axes[2].set_title(f"Residual (RMS={rms:.2f} mm)"); axes[2].grid(alpha=0.3)
-        fig.suptitle("Characterization of the phantom used as flood", fontsize=12)
-        plt.tight_layout()
-        plt.savefig(save_path, dpi=150, bbox_inches='tight')
-        plt.show()
-
-    return {
-        'cx_effective_mm': cx_eff,
-        'cy_effective_mm': cy_eff,
-        'b_const_mm': b,
-        'rms_sinusoidal_residual_mm': rms,
-        'fwhm_typical_radial_mm': fwhm_typ,
-    }

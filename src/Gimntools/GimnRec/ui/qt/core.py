@@ -8,6 +8,7 @@ is written for Qt.
 
 import math
 import os
+import re
 from pathlib import Path
 
 import numpy as np
@@ -195,6 +196,53 @@ def row(*widgets, stretch_last=False, spacing=6):
     if stretch_last and widgets:
         layout.setStretch(len(widgets) - 1, 1)
     return holder
+
+
+def parse_numbers(value, length, convert, label):
+    try:
+        result = tuple(convert(part) for part in re.split(r"[\s,;]+", value.strip()))
+        if length is not None and len(result) != length:
+            raise ValueError
+    except ValueError as exc:
+        raise ValueError(f"Enter {label} as numbers separated by spaces or commas") from exc
+    return result
+
+
+def choice_box(var, values=()):
+    """Read-only combo bound to ``var`` whose items can be replaced with ``set_choices``."""
+    box = QComboBox()
+    box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    box.setMinimumContentsLength(8)
+    box.addItems([str(v) for v in values])
+    return bind(box, var)
+
+
+def set_choices(box, var, values):
+    """Replace the items of ``box``; keep the current value when it is still offered."""
+    values = [str(v) for v in values]
+    box.blockSignals(True)
+    box.clear()
+    box.addItems(values)
+    box.blockSignals(False)
+    current = str(var.get())
+    target = current if current in values else (values[0] if values else "")
+    box.setCurrentText(target)
+    var.set(target)
+
+
+def labeled(text, widget):
+    """Caption + widget for toolbar-style rows."""
+    label = QLabel(text)
+    label.setBuddy(widget)
+    return row(label, widget)
+
+
+def set_enabled(section, widget, enabled):
+    """Enable a form field together with its caption."""
+    widget.setEnabled(enabled)
+    caption = section.form.labelForField(widget)
+    if caption is not None:
+        caption.setEnabled(enabled)
 
 
 class Section(QGroupBox):

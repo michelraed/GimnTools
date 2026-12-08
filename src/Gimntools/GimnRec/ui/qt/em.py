@@ -1,6 +1,5 @@
 """List-mode reconstruction and EM convergence pages."""
 
-import re
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,7 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 from matplotlib.figure import Figure
 from PySide6.QtWidgets import (
-    QComboBox, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QTabWidget, QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QLineEdit, QScrollArea, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from Gimntools.GimnRec.convergence import (
@@ -25,57 +24,9 @@ from Gimntools.GimnRec.listmode_psf import prepare_listmode_psf
 from Gimntools.GimnRec.listmode_response import prepare_listmode_response
 from Gimntools.GimnRec.reconstruction_backend import reconstruction_accelerator
 from Gimntools.GimnRec.ui.qt.core import (
-    SplitLayout,
-    PlotView, ScrollColumn, Section, SessionToolbar, Table, Var, bind, button, filedialog, hint, row,
-    select_entries,
+    PlotView, ScrollColumn, Section, SessionToolbar, SplitLayout, Table, Var, bind, button, choice_box,
+    filedialog, hint, parse_numbers, row, select_entries, set_choices, set_enabled,
 )
-
-
-def _numbers(value, length, convert, label):
-    try:
-        result = tuple(convert(part) for part in re.split(r"[\s,;]+", value.strip()))
-        if length is not None and len(result) != length:
-            raise ValueError
-    except ValueError as exc:
-        raise ValueError(f"Enter {label} as numbers separated by spaces or commas") from exc
-    return result
-
-
-def choice_box(var, values=()):
-    """Read-only combo bound to ``var`` whose items can be replaced with ``set_choices``."""
-    box = QComboBox()
-    box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-    box.setMinimumContentsLength(8)
-    box.addItems([str(v) for v in values])
-    return bind(box, var)
-
-
-def set_choices(box, var, values):
-    """Replace the items of ``box``; keep the current value when it is still offered."""
-    values = [str(v) for v in values]
-    box.blockSignals(True)
-    box.clear()
-    box.addItems(values)
-    box.blockSignals(False)
-    current = str(var.get())
-    target = current if current in values else (values[0] if values else "")
-    box.setCurrentText(target)
-    var.set(target)
-
-
-def labeled(text, widget):
-    """Caption + widget for toolbar-style rows."""
-    label = QLabel(text)
-    label.setBuddy(widget)
-    return row(label, widget)
-
-
-def set_enabled(section, widget, enabled):
-    """Enable a form field together with its caption."""
-    widget.setEnabled(enabled)
-    caption = section.form.labelForField(widget)
-    if caption is not None:
-        caption.setEnabled(enabled)
 
 
 class ListmodePanel(QWidget):
@@ -264,13 +215,13 @@ class ListmodePanel(QWidget):
         path = f.path.get().strip()
         if not path:
             raise ValueError("Select a list-mode NPZ file")
-        shape = _numbers(f.matrix.get(), 3, int, "matrix X Y Z")[::-1]
-        spacing = _numbers(f.voxel.get(), 3, float, "voxel X Y Z")
-        center = _numbers(f.center.get(), 3, float, "FOV centre X Y Z")
-        energy = _numbers(f.energy.get(), 2, float, "energy low high") if f.energy_enabled.get() else None
+        shape = parse_numbers(f.matrix.get(), 3, int, "matrix X Y Z")[::-1]
+        spacing = parse_numbers(f.voxel.get(), 3, float, "voxel X Y Z")
+        center = parse_numbers(f.center.get(), 3, float, "FOV centre X Y Z")
+        energy = parse_numbers(f.energy.get(), 2, float, "energy low high") if f.energy_enabled.get() else None
         psf = None
         if f.psf_mode.get() == "3D Gaussian field":
-            psf = dict(fwhm_mm=_numbers(f.psf_fwhm.get(), 2, float, "XY and Z FWHM"),
+            psf = dict(fwhm_mm=parse_numbers(f.psf_fwhm.get(), 2, float, "XY and Z FWHM"),
                        growth=f.psf_growth.get() / 100.)
         elif f.psf_mode.get() == "Calibrated LUT":
             lut = f.psf_lut.get().strip()
@@ -517,7 +468,7 @@ class ConvergencePanel(QWidget):
     def _grid_value(raw, convert, label, *, listmode):
         if not raw.strip():
             return ()
-        values = _numbers(raw, None, convert, label)
+        values = parse_numbers(raw, None, convert, label)
         if len(values) not in ((1, 3) if listmode else (1,)) or not np.isfinite(values).all() or min(values) <= 0:
             description = "one XY value or three X Y Z values" if listmode else "one positive number"
             raise ValueError(f"Enter {label} as {description}")
@@ -569,8 +520,8 @@ class ConvergencePanel(QWidget):
         f = self.fields
         names = names if names is not None else (self.source.get(),)
         try:
-            iterations = _numbers(f.iterations.get(), None, int, "iterations")
-            subsets = _numbers(f.subsets.get(), None, int, "subsets")
+            iterations = parse_numbers(f.iterations.get(), None, int, "iterations")
+            subsets = parse_numbers(f.subsets.get(), None, int, "subsets")
             if min(iterations + subsets) < 1:
                 raise ValueError("Iterations and subsets must be positive")
             options = dict(iterations=iterations, subsets=subsets, radius_mm=f.radius.get(),

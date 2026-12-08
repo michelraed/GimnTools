@@ -23,7 +23,7 @@ from scipy.interpolate import interp1d
 from scipy.ndimage import gaussian_filter1d
 
 __all__ = [
-    "ramLak", "ramLak_legacy", "cosine_filter", "cossineFilter",
+    "ramLak", "ramLak_legacy", "cosine_filter",
     "hann_filter", "hamming_filter", "shepp_logan_filter",
     "butterworth_filter", "make_fbp_filter", "FBP_WINDOWS",
     "resolve_pad_length", "PAD_MODES",
@@ -89,7 +89,6 @@ def cosine_filter(size):
 
 
 # Backward-compatible misspelled alias.
-cossineFilter = cosine_filter
 
 
 def hann_filter(size):
@@ -311,7 +310,11 @@ def apply_filter_to_sinogram(ftype, sino, pad_factor=2, pad_mode="pow2"):
 #  PSF / INTERPOLATION / SMOOTHING
 ###############################################################################
 
-def fwhm_to_sigma(fwhm): return fwhm/2.3548200450309493
+#: FWHM of a Gaussian in units of its sigma, 2 sqrt(2 ln 2).
+FWHM_PER_SIGMA = 2.0 * np.sqrt(2.0 * np.log(2.0))
+
+
+def fwhm_to_sigma(fwhm): return fwhm / FWHM_PER_SIGMA
 
 def make_psf_kernel(fwhm_mm, pixel_mm, n_sig=4.0, legacy=False):
     """Symmetric 1-D radial blur kernel with the requested FWHM (in bins).

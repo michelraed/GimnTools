@@ -34,7 +34,7 @@ import numpy as np
 from numba import prange, njit
 
 @njit
-def _siddon_segments(x1, y1, x2, y2, N, pixel_size, grid_min, rows, cols, lens):
+def siddon_segments(x1, y1, x2, y2, N, pixel_size, grid_min, rows, cols, lens):
     """
     Siddon ray trace — stepping algorithm.
     Fill the supplied buffers and return the number of valid entries.
@@ -116,17 +116,17 @@ def _siddon_segments(x1, y1, x2, y2, N, pixel_size, grid_min, rows, cols, lens):
 
 
 @njit
-def _siddon_trace(x1, y1, x2, y2, N, pixel_size, grid_min):
+def siddon_trace(x1, y1, x2, y2, N, pixel_size, grid_min):
     width = 2 * N + 2
     rows = np.empty(width, dtype=np.int32)
     cols = np.empty(width, dtype=np.int32)
     lengths = np.empty(width, dtype=np.float64)
-    count = _siddon_segments(x1, y1, x2, y2, N, pixel_size, grid_min, rows, cols, lengths)
+    count = siddon_segments(x1, y1, x2, y2, N, pixel_size, grid_min, rows, cols, lengths)
     return rows, cols, lengths, count
 
 
 @njit(inline='always')
-def _sub_offset(k, K, bin_width):
+def sub_offset(k, K, bin_width):
     """Radial offset of sub-ray k (0..K-1) inside a bin of width bin_width.
 
     Sub-rays sit at the centres of K equal sub-intervals:
@@ -164,14 +164,14 @@ def siddon_forward_2d(image, angles_rad, distances, N, pixel_size, grid_min,
             r0 = distances[ri, th] if distances.ndim == 2 else distances[ri]
             acc = 0.0
             for k in range(K):
-                r = r0 + _sub_offset(k, K, bin_width)
+                r = r0 + sub_offset(k, K, bin_width)
                 # Point on the LOR + direction
                 px = r * cos_t; py = r * sin_t
                 dx = -sin_t; dy = cos_t
                 x1 = px - L*dx; y1 = py - L*dy
                 x2 = px + L*dx; y2 = py + L*dy
 
-                rows, cols, lens, cnt = _siddon_trace(x1,y1,x2,y2,N,pixel_size,grid_min)
+                rows, cols, lens, cnt = siddon_trace(x1,y1,x2,y2,N,pixel_size,grid_min)
                 val = 0.0
                 for j in range(cnt):
                     val += image[rows[j], cols[j]] * lens[j]
@@ -219,13 +219,13 @@ def siddon_backward_2d(sinogram, angles_rad, distances, N, pixel_size, grid_min,
                 contrib = val * inv_K
                 r0 = distances[ri, th] if distances.ndim == 2 else distances[ri]
                 for k in range(K):
-                    r = r0 + _sub_offset(k, K, bin_width)
+                    r = r0 + sub_offset(k, K, bin_width)
                     px = r*cos_t; py = r*sin_t
                     dx = -sin_t; dy = cos_t
                     x1 = px - L*dx; y1 = py - L*dy
                     x2 = px + L*dx; y2 = py + L*dy
 
-                    rows, cols, lens, cnt = _siddon_trace(x1,y1,x2,y2,N,pixel_size,grid_min)
+                    rows, cols, lens, cnt = siddon_trace(x1,y1,x2,y2,N,pixel_size,grid_min)
                     for j in range(cnt):
                         buf[c, rows[j], cols[j]] += contrib * lens[j]
 

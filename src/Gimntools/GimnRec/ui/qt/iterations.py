@@ -11,9 +11,9 @@ from matplotlib.pyplot import get_cmap
 from PySide6.QtWidgets import QCheckBox, QVBoxLayout, QWidget
 
 from Gimntools.GimnRec.iteration_history import grid_labels
-from Gimntools.GimnRec.ui.qt.core import PlotView, SessionToolbar, SliceSlider, Var, bind, button, filedialog, hint, row
-from Gimntools.GimnRec.ui.qt.em import choice_box, labeled, set_choices
-from Gimntools.GimnRec.ui.rendering import show_image
+from Gimntools.GimnRec.ui.qt.core import (
+    PlotView, SessionToolbar, SliceSlider, Var, bind, button, choice_box, filedialog, hint, labeled, row, set_choices,
+)
 
 _PLANES = {"Axial": (0, 0, 1), "Coronal": (1, 0, 2), "Sagittal": (2, 1, 2)}
 
@@ -224,9 +224,7 @@ class IterationPanel(QWidget):
         else:
             vmax = max(float(image.max()), np.finfo(np.float32).tiny)
         axes = figure.subplots()
-        renderer = show_image if desktop else lambda _app, ax, data, **kw: ax.imshow(data, **kw)
-        renderer(self.app, axes, image, extent=extent, cmap="gray", origin="lower",
-                 interpolation="nearest", vmin=0, vmax=vmax)
+        axes.imshow(image, extent=extent, cmap="gray", origin="lower", interpolation="nearest", vmin=0, vmax=vmax)
         axes.set(xlabel=f"{'XYZ'[h]} (mm)", ylabel=f"{'XYZ'[v]} (mm)")
         label = f"{plane} · slice {index + 1}/{series.shape[axis]}"
         grid = grid_labels(series.shape, series.spacing)

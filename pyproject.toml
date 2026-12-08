@@ -41,7 +41,6 @@ reconstruct_petsys = "Gimntools.GimnRec.cli.reconstruct_petsys:main"
 reconstruct_gate = "Gimntools.GimnRec.cli.reconstruct_gate:main"
 gimntools_ui = "Gimntools.GimnRec.ui:qt_main"
 gimntools_qt = "Gimntools.GimnRec.ui:qt_main"
-gimntools_tk = "Gimntools.GimnRec.ui:tk_main"
 gimntools_physics = "Gimntools.GimnRec.cli.physics:main"
 
 [tool.setuptools.packages.find]

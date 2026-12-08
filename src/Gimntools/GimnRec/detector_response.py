@@ -14,7 +14,7 @@ from scipy.sparse import coo_matrix, csr_matrix, vstack
 from scipy.special import roots_legendre
 
 from Gimntools.GimnRec.doi import first_interaction_quadrature
-from Gimntools.GimnRec.projectors import _siddon_trace
+from Gimntools.GimnRec.projectors import siddon_trace
 from Gimntools.GimnRec.reconstruction_backend import sparse_product
 
 
@@ -47,6 +47,11 @@ def crystal_material(value):
     return name
 
 
+def face_width_mm(config):
+    """Segment face width (mm) of the detector setup, or the package default."""
+    return config.get("crystal_face_width_mm", DEFAULT_FACE_WIDTH_MM)
+
+
 def crystal_response_settings(config, *, material=None, mu=None, face=None,
                               face_order=3, depth_order=3, lut_path=None, analytical=False):
     """Fill missing response settings from the selected sinogram's detector profile."""
@@ -58,7 +63,7 @@ def crystal_response_settings(config, *, material=None, mu=None, face=None,
         if mu in (None, ""):
             mu = CRYSTAL_MU_511.get(material)
     if face in (None, ""):
-        face = config.get("crystal_face_width_mm", DEFAULT_FACE_WIDTH_MM)
+        face = face_width_mm(config)
 
     def positive(value, label):
         try:
@@ -120,7 +125,7 @@ _GIMNROOT_PIXELS = np.array([
 PETSYS_ID_BRANCHES = ("channelID_1", "channelID_2", "posI_1", "posI_2", "posJ_2")
 
 
-def _gimnroot_offsets(data, block, hit, valid, pitches):
+def gimnroot_offsets(data, block, hit, valid, pitches):
     # posJ_1 in older GimnROOT files is copied from the second hit.
     channels = data[f"channelID_{hit}"][block][valid]
     good = np.isfinite(channels) & (channels >= 0) & (channels < 64) & (channels == np.floor(channels))
@@ -165,7 +170,7 @@ def check_petsys_lattice(data, config, rsectors):
         bad = np.zeros(valid.shape, dtype=bool)
         for hit, ids in enumerate(chips, 1):
             if has_ids:
-                offsets, good, pixels, measured = _gimnroot_offsets(data, block, hit, valid, pitches)
+                offsets, good, pixels, measured = gimnroot_offsets(data, block, hit, valid, pitches)
                 invalid_ids += int(np.count_nonzero(~good))
                 used_chips = ids[valid][good]
                 for chip in np.unique(used_chips):
@@ -238,7 +243,7 @@ def _trace_weighted(rays, weights, n, pixel, grid_min, row):
         if (max(ray[0], ray[2]) < grid_min or min(ray[0], ray[2]) >= grid_max
                 or max(ray[1], ray[3]) < grid_min or min(ray[1], ray[3]) >= grid_max):
             continue
-        iy, ix, length, count = _siddon_trace(ray[0], ray[1], ray[2], ray[3], n, pixel, grid_min)
+        iy, ix, length, count = siddon_trace(ray[0], ray[1], ray[2], ray[3], n, pixel, grid_min)
         for j in range(count):
             row[iy[j] * n + ix[j]] += weight * length[j]
 
@@ -253,7 +258,7 @@ def _bins_at_coordinate(coordinate):
         yield int(np.floor(coordinate)), 1.0
 
 
-def _nominal_pairs(acquisition, sino_shape, sino_range, face_width, *, analytic=False):
+def nominal_pairs(acquisition, sino_shape, sino_range, face_width, *, analytic=False):
     """Enumerate transverse crystal pairs, including zero-count measurements."""
     from Gimntools.GimnRec.sinogramer import Sinogramer
     from Gimntools.GimnRec.systemSpace import systemSpace
@@ -466,7 +471,7 @@ def _doi_matrix(recon, angles_deg, settings, acquisition, *, analytic=False):
         raise ValueError("DOI requires positive finite segment face width and mu (mm^-1)")
     face_order = face_quadrature_order(recon, settings)
     shape = (recon.n_dist, recon.n_ang)
-    pairs, depth = _nominal_pairs(
+    pairs, depth = nominal_pairs(
         acquisition, shape, recon.sino_range, width,
         analytic=analytic,
     )
@@ -532,7 +537,7 @@ def _doi_matrix(recon, angles_deg, settings, acquisition, *, analytic=False):
                       shape=(recon.n_dist * recon.n_ang, n * n))
 
 
-def _axis(lut, name):
+def lut_axis(lut, name):
     axis = np.asarray(lut[name], dtype=float)
     if (axis.ndim != 1 or not axis.size or not np.isfinite(axis).all()
             or np.any(np.diff(axis) <= 0)):
@@ -571,7 +576,7 @@ def _sv_matrix(recon, angles_deg, source, compose_doi, acquisition):
                    "provenance", "doi_included"} - set(lut.files)
         if missing:
             raise ValueError(f"SV-PSF LUT missing fields: {', '.join(sorted(missing))}")
-        x, y, dx, dy = (_axis(lut, key) for key in ("x_mm", "y_mm", "dx_mm", "dy_mm"))
+        x, y, dx, dy = (lut_axis(lut, key) for key in ("x_mm", "y_mm", "dx_mm", "dy_mm"))
         kernels = np.asarray(lut["kernels"], dtype=float)
         provenance = lut["provenance"]
         contains_doi = lut["doi_included"]
@@ -735,14 +740,14 @@ class DetectorResponse:
     def operators(self, indices=None):
         """Return forward and transpose for the full data or an angular subset."""
         r = self.recon
-        angles = np.deg2rad(self.angles if indices is None else self.angles[indices])
+        angles = self.angles if indices is None else self.angles[indices]
         matrix = self.doi
         if matrix is not None and indices is not None:
             rows = np.arange(r.n_dist * r.n_ang).reshape(r.n_dist, r.n_ang)[:, indices]
             matrix = matrix[rows.ravel()]
         image_shape = (r.n_img, r.n_img)
         sino_shape = (r.n_dist, angles.size)
-        accelerator = getattr(r, "_accelerator", None)
+        accelerator = r.accelerator
         factors = self.reference_factors
         if factors is not None and indices is not None:
             factors = factors[:, indices]
@@ -751,13 +756,13 @@ class DetectorResponse:
             if self.sv is not None:
                 image = sparse_product(self.sv, image.ravel(), accelerator).reshape(image_shape)
             if matrix is None:
-                projection = r._project(image, angles)
+                projection = r.project(image, angles)
                 return projection if factors is None else projection * factors
             return sparse_product(matrix, image.ravel(), accelerator).reshape(sino_shape)
 
         def backward(sino):
             if matrix is None:
-                image = r._backproject(sino if factors is None else sino * factors, angles)
+                image = r.backproject(sino if factors is None else sino * factors, angles)
             else:
                 image = sparse_product(matrix, sino.ravel(), accelerator, transpose=True).reshape(image_shape)
             if self.sv is not None:

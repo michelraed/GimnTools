@@ -11,10 +11,9 @@ from Gimntools.GimnRec.phantoms import make_phantom
 from Gimntools.GimnRec.pseudo_simulator import acquisition_plan, simulate_listmode
 from Gimntools.GimnRec.root_listmode import export_root_listmode
 from Gimntools.GimnRec.ui.qt.core import (
-    SplitLayout,
-    PlotView, ScrollColumn, Section, Var, bind, button, filedialog, hint, row,
+    PlotView, ScrollColumn, Section, SplitLayout, Var, bind, button, filedialog, hint, parse_numbers, row,
+    set_enabled,
 )
-from Gimntools.GimnRec.ui.qt.em import _numbers, set_enabled
 
 
 class PseudoSimulatorPanel(QWidget):
@@ -133,9 +132,9 @@ class PseudoSimulatorPanel(QWidget):
         kind = f.phantom_type.get()
         values = ()
         if kind == "Derenzo":
-            values = _numbers(f.rods.get(), None, float, "rod diameters")
+            values = parse_numbers(f.rods.get(), None, float, "rod diameters")
         elif kind == "IEC-inspired":
-            values = _numbers(f.spheres.get(), None, float, "sphere diameters")
+            values = parse_numbers(f.spheres.get(), None, float, "sphere diameters")
         angles = f.sector_angles.get().strip() if kind == "Derenzo" else ""
         return make_phantom(kind, f.diameter.get(), f.height.get(),
                             contrast=1. if kind == "Homogeneous" else f.contrast.get(),
@@ -143,7 +142,7 @@ class PseudoSimulatorPanel(QWidget):
                             center_clearance_mm=f.center_clearance.get() if kind == "Derenzo" else 0.,
                             sector_gap_mm=f.sector_gap.get() if kind == "Derenzo" else 0.,
                             sectors=f.sectors.get() if kind == "Derenzo" else 0, diameters=values,
-                            sector_angles_deg=_numbers(angles, None, float, "sector angles") if angles else ())
+                            sector_angles_deg=parse_numbers(angles, None, float, "sector angles") if angles else ())
 
     def preview(self):
         kind = self.fields.phantom_type.get()

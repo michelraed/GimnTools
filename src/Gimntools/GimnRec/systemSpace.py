@@ -49,11 +49,6 @@ class SiPM:
                            for j in range(self.rows)]
 
         
-    def get_positionsX(self):
-        return self.positionsX
-
-    def get_positionsY(self):
-        return self.positionsY
 @njit
 def DetectorReference(event, crystal_size, pla_thickness, radius):
     """
@@ -98,7 +93,6 @@ class systemSpace(Sinogramer,SiPM):
     rotate_along = None
 
     # Defines the rotation point of our system
-    rotation_center = np.asarray([0, 0, 0])
 
     def __init__(self, detector_angles: dict, rotate_along: str, detector_parameters: dict, first_rotation :str = "z"):
         """
@@ -144,7 +138,7 @@ class systemSpace(Sinogramer,SiPM):
 
     def getGlobalPreRotation (self, event, detector_name):
         """
-        @brief The function works as the getGlobalPosition, but instead of returning the data in global position, it returns
+        @brief The function works like the global-position transform, but instead of returning the data in global position, it returns
         the x,y,z position before the gantry rotation
       @return np.array([px, py, pz]) Event position in the global reference frame, before the rotation
         """
@@ -164,32 +158,6 @@ class systemSpace(Sinogramer,SiPM):
 
 
 
-    def getGlobalPosition(self, event, detector_name):
-        """
-        @brief Calculates the global position of an event.
-
-        This function takes as input an event and the detector name where this event took place.
-        It returns the event position in the global reference frame.
-
-        @param event (np.array([px, py, pz])) Point of interaction of a given event inside the detector.
-        @param detector_name (str) Name of the detector where the event occurred.
-
-        @return np.array([px, py, pz]) Event position in the global reference frame.
-        """
-        
-        return self.global_rot.apply(self.detectors[detector_name].apply(
-            DetectorReference(event, self.detector_parameters["crystal_size"],
-                              self.detector_parameters["pla_thickness"],
-                              self.detector_parameters["radius"])))
-
-
-    def getRotationMatrix(self):
-        return self.global_rot
-
-    def angleStep(self,angle):
-        self.anguru += angle
-        return self.anguru
-    
     def angle(self):
         return self.anguru
 
@@ -213,39 +181,3 @@ class systemSpace(Sinogramer,SiPM):
     def rotateBy(self, rotation: float):
         # GimnToolsV2 FIX: same as rotateGantry — honours self.rotate_along.
         self.global_rot = R.from_euler(self.rotate_along, rotation, degrees=True)
-
-
-    def getAngleOfRotation(self):
-        """
-        @brief Retrieves the current angle of rotation of the gantry.
-
-        @return The current gantry rotation angle.
-        """
-        return self.gantry_rotation
-
-    def CalculateSinogram(self, event1, detector1_name, event2, detector2_name):
-        """
-        @brief Calculates the sinogram for two events.
-
-        This function retrieves the global positions of two events and computes the
-        distance and angle between them.
-
-        @param event1 The first event.
-        @param detector1_name The detector name for the first event.
-        @param event2 The second event.
-        @param detector2_name The detector name for the second event.
-        """
-        
-        
-        g1 = self.getGlobalPosition(event1, detector1_name)
-        g2 = self.getGlobalPosition(event2, detector2_name)
-
-        #print(g1)
-        #print(g2)
-        # GimnToolsV2 FIX: global_to_sinogram(p1, p2, rotate_along) requires
-        # the rotation axis. The old call (g1, g2) raised TypeError. Use the
-        # axis configured on this instance.
-        distance, angle = self.global_to_sinogram(g1, g2, self.rotate_along)
-
-        return distance, angle
-    

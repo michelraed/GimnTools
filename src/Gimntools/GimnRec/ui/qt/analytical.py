@@ -8,9 +8,9 @@ from Gimntools.GimnRec.analytical_response import generate_analytical_lut, kerne
 from Gimntools.GimnRec.detector_response import (
     CRYSTAL_MATERIALS, CRYSTAL_MU_511, crystal_response_settings,
 )
+from Gimntools.GimnRec.reconstruct import grid_kwargs, resolve_options
 from Gimntools.GimnRec.reconstructor import siddon_reconstructor
 from Gimntools.GimnRec.ui.qt.core import PlotView, filedialog, hint, messagebox
-from Gimntools.GimnRec.ui.rendering import show_image
 
 
 class _Settings(QDialog):
@@ -98,7 +98,7 @@ def open_generator(panel):
     if not path:
         return
     try:
-        grid = app._grid_kwargs(panel.v, entry["fov_mm"], entry["sino_range_mm"])
+        grid = grid_kwargs(resolve_options(panel.v), entry["fov_mm"], entry["sino_range_mm"])
     except ValueError as exc:
         messagebox.showerror("Analytical LUT", str(exc), parent=panel)
         return
@@ -150,7 +150,7 @@ def show_lut(panel, path, result):
         dx, dy = result["dx_mm"], result["dy_mm"]
         summary = kernel_summary(result, iy, ix)
         image.clear()
-        show_image(panel.app, image, result["kernels"][iy, ix], origin="lower", cmap="viridis")
+        image.imshow(result["kernels"][iy, ix], origin="lower", cmap="viridis")
         image.set_title("Kernel weights")
         profiles.clear()
         profiles.plot(dx, summary["x_profile"], label="X")

@@ -9,7 +9,7 @@ extents remain bin EDGES, as matplotlib expects.
 import numpy as np
 from matplotlib import pyplot as plt
 
-from Gimntools.GimnRec.quality_metrics import fwhm_by_bins, image_axes
+from Gimntools.GimnRec.quality_metrics import fwhm_by_bins
 
 __all__ = ["plot_recon_mm", "plot_profiles_fwhm", "plot_comparison_mm",
            "plot_stages_mm"]
@@ -26,20 +26,6 @@ def _axis_mm(n, fov):
        the reconstruction grid and to ``quality_metrics``.
     """
     return (np.arange(int(n)) + 0.5) * (float(fov) / int(n)) - float(fov) / 2.0
-
-
-def _compute_fwhm(mm, vals, baseline="min"):
-    """Backward-compatible wrapper over
-    :func:`Gimntools.GimnRec.quality_metrics.fwhm_by_bins`.
-
-    .. note:: **Changed in 0.4.0.** This helper used ``max/2`` as the half
-       maximum while ``quality_metrics`` used ``(max+min)/2``, so the same
-       profile yielded two different FWHM values depending on which module
-       reported it. Both now share one implementation and default to the
-       background-corrected ``'min'`` convention. Pass ``baseline='zero'`` to
-       recover the old plot numbers.
-    """
-    return fwhm_by_bins(vals, mm, baseline=baseline)
 
 
 def plot_recon_mm(rec2d, fov, title="", cmap='gray', ax=None):
@@ -61,8 +47,8 @@ def plot_profiles_fwhm(rec2d, fov, title="", baseline="min"):
     N = rec2d.shape[0]; mm = _axis_mm(N, fov)
     iy, ix = np.unravel_index(np.argmax(rec2d), rec2d.shape)
     ph = rec2d[iy, :]; pv = rec2d[:, ix]
-    fh, (lh,rh) = _compute_fwhm(mm, ph, baseline)
-    fv, (lv,rv) = _compute_fwhm(mm, pv, baseline)
+    fh, (lh,rh) = fwhm_by_bins(ph, mm, baseline=baseline)
+    fv, (lv,rv) = fwhm_by_bins(pv, mm, baseline=baseline)
 
     fig, axes = plt.subplots(1, 3, figsize=(18, 5))
     ext = [-fov/2, fov/2, -fov/2, fov/2]

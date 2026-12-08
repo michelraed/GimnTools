@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from Gimntools.GimnRec.listmode import _ray_matrix, reconstruct_listmode
+from Gimntools.GimnRec.listmode import ray_matrix, reconstruct_listmode
 from Gimntools.GimnRec.listmode_psf import prepare_listmode_psf
 
 
@@ -59,7 +59,7 @@ def test_listmode_em_uses_psf_in_forward_adjoint_and_sensitivity():
     rays = np.hstack((-head, head))
     shape, spacing = (9, 11, 13), (.9, 1., 1.1)
     grid = np.array(shape[::-1])
-    matrix = _ray_matrix(rays, grid, np.array(spacing), -grid * spacing / 2)
+    matrix = ray_matrix(rays, grid, np.array(spacing), -grid * spacing / 2)
     psf = prepare_listmode_psf(shape, spacing, (0.,) * 3, dict(fwhm_mm=(1.6, 2.1), growth=.6))
     ones = np.ones(len(rays))
     sensitivity = psf.transpose(matrix.T @ ones)

@@ -8,7 +8,7 @@ theme (the cause of white-on-white labels in the earlier Tk launcher).
 from weakref import WeakSet
 
 from PySide6.QtCore import QByteArray, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap
+from PySide6.QtGui import QColor, QFontDatabase, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication
 
@@ -30,6 +30,9 @@ PALETTES = {
         "warning": "#f5b04c", "plot": "#171e26",
     },
 }
+
+
+PREFERRED_FONTS = ("Inter", "Noto Sans", "Segoe UI", "Helvetica Neue", "DejaVu Sans", "Ubuntu")
 
 
 def relative_luminance(color):
@@ -194,6 +197,16 @@ class Theme:
         hints = QApplication.styleHints()
         if hasattr(hints, "colorSchemeChanged"):
             hints.colorSchemeChanged.connect(lambda *_: self.mode == "system" and self.apply())
+
+    @classmethod
+    def from_store(cls, app, store):
+        """Theme and interface font saved by an earlier session (``desktop_theme``, ``desktop.ui.font``)."""
+        mode = store.get_setting("desktop_theme", store.get_setting("vtk_desktop_theme", "system"))
+        families = set(QFontDatabase.families())
+        font = store.get_settings("desktop.").get("desktop.ui.font")
+        if font not in families:
+            font = next((f for f in PREFERRED_FONTS if f in families), app.font().family())
+        return cls(app, mode=mode, font_family=font)
 
     @property
     def name(self):

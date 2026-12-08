@@ -116,7 +116,7 @@ def test_cuda_sparse_detector_response_and_lut_match_cpu(accelerator):
 
 
 def test_cuda_listmode_trace_and_em_match_cpu(accelerator):
-    from Gimntools.GimnRec.listmode import _ray_matrix
+    from Gimntools.GimnRec.listmode import ray_matrix
 
     angles = np.linspace(0., 2*np.pi, 30, endpoint=False)
     d = np.column_stack((8*np.cos(angles), 8*np.sin(angles), 3*np.sin(2*angles)))
@@ -125,7 +125,7 @@ def test_cuda_listmode_trace_and_em_match_cpu(accelerator):
     spacing = np.array([.85, 1., 1.2])
     grid_xyz = np.array(shape[::-1])
     corner = -grid_xyz * spacing/2
-    traced = _ray_matrix(rays, grid_xyz, spacing, corner)
+    traced = ray_matrix(rays, grid_xyz, spacing, corner)
     device = accelerator.trace_lors(rays, grid_xyz, spacing, corner)
     np.testing.assert_allclose(device.toarray(), traced.toarray(), atol=1e-12)
     options = dict(iterations=2, subsets=2, psf={"fwhm_mm": (1., 1.3), "growth": .3})

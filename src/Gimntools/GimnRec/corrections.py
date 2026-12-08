@@ -21,13 +21,8 @@ where Sx = Sy = 0 and any sinusoid left in the centroids is COR.
    imports below fix that; the numerical behaviour is unchanged.
 """
 
-import os
-
 import numpy as np
 import matplotlib.pyplot as plt
-
-from Gimntools.GimnRec.utils import coincidence_to_lor
-from Gimntools.GimnRec.filters import interpolate_distance, smooth_angular
 
 def cor_centroid_per_angle(sino_2d, distances):
     """Radial centroid (mm) of each angular column of a 2-D sinogram.
@@ -213,83 +208,6 @@ def estimate_cor_offset(sino_3d, distances, angles_deg=None,
     return d, {'centroids': cents, 'n_used': int(valid.sum()),
                'std_mm': std, 'sinusoid_amplitude_mm': amp,
                'slice_range': (z_lo, z_hi - 1)}
-
-
-def apply_cor(sino_3d, dx_mm, dy_mm, distances, angles_deg):
-    """Apply the COR correction by shifting each angular column radially
-    by -(dx*cos(theta) + dy*sin(theta)) mm.
-
-    Uses scipy.ndimage.shift with order=3 for fractional shifts.
-    """
-    from scipy.ndimage import shift as nd_shift
-    n_slices, n_dist, n_ang = sino_3d.shape
-    angles_rad = np.deg2rad(angles_deg)
-
-    sino_pixel = (distances[-1] - distances[0]) / (n_dist - 1)
-    shifts_mm  = -(dx_mm * np.cos(angles_rad) + dy_mm * np.sin(angles_rad))
-    shifts_pix = shifts_mm / sino_pixel
-
-    out = np.empty_like(sino_3d, dtype=np.float64)
-    for z in range(n_slices):
-        for th in range(n_ang):
-            out[z, :, th] = nd_shift(
-                sino_3d[z, :, th].astype(np.float64),
-                shifts_pix[th],
-                order=1, prefilter=False, mode='constant', cval=0.0,
-            )
-    return out
-
-
-def analyze_cor_from_file(cal_file, bg_file, detector_config, detectors_angles,
-                          parameters, rsectors,
-                          n_dist_out=128, angular_sigma=0.5,
-                          expected_source_xy=(0.0, 0.0),
-                          show_plots=True):
-    """Full COR calibration pipeline from a .root file.
-
-    Reads the file (subtracting background if provided), builds the
-    sinogram through the SAME path as ``process_file`` (interpolation +
-    smoothing) and estimates (dx, dy).
-
-    Returns: (dx_mm, dy_mm)
-    """
-    print("=" * 60)
-    print("  COR CALIBRATION")
-    print(f"  File: {os.path.basename(cal_file)}")
-    print("=" * 60)
-
-    sino_src, _ = coincidence_to_lor(cal_file, detector_config, detectors_angles,
-                                      parameters, rsectors=rsectors)
-    if bg_file is not None and os.path.exists(bg_file):
-        sino_bg, _ = coincidence_to_lor(bg_file, detector_config, detectors_angles,
-                                         parameters, rsectors=rsectors)
-        sino_raw = sino_src - sino_bg
-        print(f"  Background subtracted: {os.path.basename(bg_file)}")
-    else:
-        sino_raw = sino_src
-
-    sino_interp = interpolate_distance(
-        sino_raw, n_out=n_dist_out, kind='conservative')
-    sino_smooth = smooth_angular(sino_interp, sigma_bins=angular_sigma)
-
-    sino_range_mm = detector_config.get("sino_range_mm",
-                                         detector_config["crystal_size"][1])
-    sino_pixel = sino_range_mm / n_dist_out
-    sino_distances = np.linspace(-sino_range_mm/2 + sino_pixel/2,
-                                  sino_range_mm/2 - sino_pixel/2,
-                                  n_dist_out)
-    n_ang = sino_smooth.shape[2]
-    angles_deg = (np.arange(n_ang) + 0.5) * (180.0 / n_ang)
-
-    dx, dy, _ = estimate_cor(
-        sino_smooth, sino_distances, angles_deg,
-        expected_source_xy=expected_source_xy,
-        plot=show_plots,
-        name=os.path.basename(cal_file),
-    )
-
-    print(f"\n  >>> Calibrated COR: dx={dx:+.3f} mm, dy={dy:+.3f} mm <<<\n")
-    return dx, dy
 
 
 def estimate_sinogram_cor(sinogram, radial_range_mm, angles_deg, *, background=None):

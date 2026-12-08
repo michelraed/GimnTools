@@ -117,7 +117,8 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
 
     # Deferred imports (avoids import cost when only --help is wanted)
-    from Gimntools.GimnRec.utils import coincidence_to_lor, save_reconstructions
+    from Gimntools.GimnRec.utils import coincidence_to_lor
+    from Gimntools.GimnRec.volume_io import save_reconstructions
     from Gimntools.GimnRec.filters import interpolate_distance, smooth_angular, ramLak
     from Gimntools.GimnRec.reconstructor import siddon_reconstructor
     from Gimntools.GimnRec.reconstruction_v2 import process_file_v2
@@ -211,7 +212,7 @@ def main(argv=None):
                              voxel_mm=res.get("voxel_mm"))
 
     print(f"\n[OK] Reconstruction finished: {res['name']}")
-    print(f"     Shapes: " + ", ".join(f"{m}={res[m].shape}" for m in methods))
+    print("     Shapes: " + ", ".join(f"{m}={res[m].shape}" for m in methods))
     if res.get("geometry"):
         g = res["geometry"]
         print(f"     Grid: {g['n_img']}x{g['n_img']} px @ "

@@ -9,14 +9,14 @@ from numba import __version__ as numba_version
 from numba import config, cuda, float64, int64
 from scipy.sparse import csr_matrix, vstack
 
-from Gimntools.GimnRec.listmode import _trace_3d_segments
-from Gimntools.GimnRec.projectors import _siddon_segments, _sub_offset
+from Gimntools.GimnRec.listmode import trace_3d_segments
+from Gimntools.GimnRec.projectors import siddon_segments, sub_offset
 
 
 _THREADS = 128
-_trace_plane = cuda.jit(device=True)(_siddon_segments.py_func)
-_radial_offset = cuda.jit(device=True)(_sub_offset.py_func)
-_trace_volume = cuda.jit(device=True)(_trace_3d_segments.py_func)
+_trace_plane = cuda.jit(device=True)(siddon_segments.py_func)
+_radial_offset = cuda.jit(device=True)(sub_offset.py_func)
+_trace_volume = cuda.jit(device=True)(trace_3d_segments.py_func)
 
 
 @cuda.jit

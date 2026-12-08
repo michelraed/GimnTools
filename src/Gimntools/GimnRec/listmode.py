@@ -104,7 +104,7 @@ def load_listmode(path, energy_window=None, *, use_detector_geometry=True):
 
 
 @njit(cache=True)
-def _trace_3d_segments(ray, shape, spacing, corner, columns, lengths, index, step, next_at, stride):
+def trace_3d_segments(ray, shape, spacing, corner, columns, lengths, index, step, next_at, stride):
     enter, exit_at = 0.0, 1.0
     norm = 0.
     for axis in range(3):
@@ -168,7 +168,7 @@ def _trace_3d_segments(ray, shape, spacing, corner, columns, lengths, index, ste
 
 @njit(cache=True)
 def _trace_3d(ray, shape, spacing, corner, columns, lengths):
-    return _trace_3d_segments(ray, shape, spacing, corner, columns, lengths,
+    return trace_3d_segments(ray, shape, spacing, corner, columns, lengths,
                              np.empty(3, dtype=np.int64), np.empty(3, dtype=np.int64),
                              np.empty(3), np.empty(3))
 
@@ -193,7 +193,7 @@ def _trace_block(rays, shape, spacing, corner):
     return packed_values, packed_indices, ptr
 
 
-def _ray_matrix(rays, shape_xyz, spacing, corner):
+def ray_matrix(rays, shape_xyz, spacing, corner):
     maximum = get_num_threads()
     active = min(maximum, max(1, len(rays) // 512))
     set_num_threads(active)
@@ -204,7 +204,7 @@ def _ray_matrix(rays, shape_xyz, spacing, corner):
     return csr_matrix(packed, shape=(len(rays), int(np.prod(shape_xyz))))
 
 
-def _volume_grid(shape, spacing, center):
+def volume_grid(shape, spacing, center):
     shape = tuple(shape)
     spacing, center = np.asarray(spacing, dtype=float), np.asarray(center, dtype=float)
     if (len(shape) != 3 or any(int(n) != n or n < 1 for n in shape)
@@ -250,7 +250,7 @@ def reconstruct_listmode(rays, shape, spacing, *, center=(0, 0, 0),
     """
     started = perf_counter()
     rays = np.asarray(rays, dtype=float)
-    shape_xyz, spacing, center, corner = _volume_grid(shape, spacing, center)
+    shape_xyz, spacing, center, corner = volume_grid(shape, spacing, center)
     if (rays.ndim != 2 or rays.shape[1] != 6 or not len(rays)
             or not np.isfinite(rays).all()):
         raise ValueError("List-mode LORs must be a finite nonempty N×6 array")
@@ -261,7 +261,7 @@ def reconstruct_listmode(rays, shape, spacing, *, center=(0, 0, 0),
 
     shape = tuple(shape_xyz[::-1])
     accelerator = reconstruction_accelerator(backend)
-    trace = _ray_matrix if accelerator is None else accelerator.trace_lors
+    trace = ray_matrix if accelerator is None else accelerator.trace_lors
     num_voxels = int(np.prod(shape_xyz))
     block_size = min(8192, max(1, 2**20 // int(shape_xyz.sum())))
     order = np.random.default_rng(0).permutation(len(rays)) if subsets > 1 else None

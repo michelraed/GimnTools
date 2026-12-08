@@ -48,7 +48,7 @@ def analytical_reference_factors(recon, angles_deg, matrix, *, source_support=No
     """Match uniform illumination of the modeled voxels on the requested grid."""
     source = (np.ones((recon.n_img, recon.n_img)) if source_support is None
               else np.asarray(source_support, dtype=float))
-    uniform = recon._project(source, np.deg2rad(angles_deg))
+    uniform = recon.project(source, angles_deg)
     analytical_uniform = np.asarray(matrix.sum(axis=1)).reshape(uniform.shape)
     return np.divide(analytical_uniform, uniform, out=np.zeros_like(uniform),
                      where=uniform > 0)
@@ -139,7 +139,6 @@ def generate_analytical_lut(recon, angles_deg, settings, acquisition, path=None,
     if analytical_matrix.shape != (recon.n_dist * recon.n_ang, n * n):
         raise ValueError("Analytical projection matrix must match the sinogram and image grids")
     matrix = analytical_matrix.tocsc()
-    angles_rad = np.deg2rad(angles_deg)
     efficiency_map = np.asarray(matrix.sum(axis=0)).reshape(n, n)
     source_support = efficiency_map > 0
     reference_factors = analytical_reference_factors(
@@ -173,7 +172,7 @@ def generate_analytical_lut(recon, angles_deg, settings, acquisition, path=None,
     def reference_column(iy, ix):
         image = np.zeros((n, n))
         image[iy, ix] = 1
-        return recon._project(image, angles_rad).ravel() * weighted_factors
+        return recon.project(image, angles_deg).ravel() * weighted_factors
 
     @lru_cache(maxsize=1024)
     def fit(iy, ix):

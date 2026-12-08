@@ -7,7 +7,11 @@ uproot = pytest.importorskip("uproot")
 
 from Gimntools.GimnRec.data_loaders import get_default_parameters  # noqa: E402
 from Gimntools.GimnRec.root_listmode import export_root_listmode  # noqa: E402
-from Gimntools.GimnRec.utils import coincidence_to_lor, gate_branch_map  # noqa: E402
+from Gimntools.GimnRec.gate_input import (  # noqa: E402
+    GATE_ROLES, gate_branch_map, gate_centers, guess_gate_branches, guess_singles_leaves, is_singles_tree,
+    sort_coincidences,
+)
+from Gimntools.GimnRec.utils import coincidence_to_lor  # noqa: E402
 
 ANGLES = {"first": 0.0, "second": -180.0}
 MAPPING = {0: "first", 15: "second"}
@@ -143,7 +147,6 @@ def test_gate_page_lists_trees_and_asks_when_several(tmp_path, monkeypatch):
 
 
 def test_leaf_guesses_for_gate9_and_gate10_names():
-    from Gimntools.GimnRec.utils import guess_gate_branches
     g9 = guess_gate_branches(["globalPosX1", "globalPosY1", "globalPosZ1", "globalPosX2", "globalPosY2",
                               "globalPosZ2", "runID", "energy1", "energy2"])
     g10 = guess_gate_branches([f"PostPosition_{a}{h}" for a in "XYZ" for h in (1, 2)]
@@ -218,13 +221,11 @@ GATE10_SORTER = [f"{name}{h}" for h in (1, 2) for name in (       # opengate coi
 
 
 def test_regex_recognises_the_gate9_manual_leaves():
-    from Gimntools.GimnRec.utils import GATE_ROLES, guess_gate_branches
     guess = guess_gate_branches(GATE9_MANUAL)
     assert guess == {role: role.replace("edep", "energy") for role in GATE_ROLES}
 
 
 def test_regex_prefers_post_positions_in_gate10_output():
-    from Gimntools.GimnRec.utils import guess_gate_branches
     guess = guess_gate_branches(GATE10_SORTER)
     assert {guess[f"globalPos{a}{h}"] for a in "XYZ" for h in (1, 2)} == {
         f"PostPosition_{a}{h}" for a in "XYZ" for h in (1, 2)}
@@ -235,7 +236,6 @@ def test_regex_prefers_post_positions_in_gate10_output():
 
 
 def test_regex_accepts_close_variants():
-    from Gimntools.GimnRec.utils import guess_gate_branches
     names = ["pos_x_1", "POS_Y_1", "posZ1", "PostPositionX2", "global_pos_y_2", "z_2", "Run_ID",
              "edep_1", "Energy2", "crystal_id_1", "CrystalID_2", "sector_id_1", "RSectorID2"]
     guess = guess_gate_branches(names)
@@ -284,7 +284,6 @@ def test_singles_tree_is_sorted_into_the_same_coincidences(tmp_path):
 
 
 def test_sorter_window_volume_and_policies():
-    from Gimntools.GimnRec.utils import sort_coincidences
     # three singles inside 2 ns in different volumes, one isolated, one same-volume pair
     singles = {"time": np.array([0.0, 1.0, 2.0, 100.0, 200.0, 200.5]),
                "x": np.zeros(6), "y": np.zeros(6), "z": np.zeros(6),
@@ -320,7 +319,6 @@ def test_crystal_id_mode_assigns_hits_to_the_nearest_crystal(tmp_path):
     """GATE 10 positions (no IDs) near crystal centres give the CrystalID sinogram of the true IDs."""
     from test_detector_response import setup_geometry, write_root
     from Gimntools.GimnRec.systemSpace import systemSpace
-    from Gimntools.GimnRec.utils import _gate_centers
 
     write_root(tmp_path / "g9.root", "GATE")
     cfg, detector_angles, mapping = setup_geometry("GATE")
@@ -328,7 +326,7 @@ def test_crystal_id_mode_assigns_hits_to_the_nearest_crystal(tmp_path):
         data = root["Coincidences"].arrays(library="np")
     space = systemSpace(detector_angles, cfg["rotate_along"], dict(cfg, crystal_size=np.asarray(cfg["crystal_size"])),
                         cfg["rotate_along"])
-    centers = _gate_centers(space, dict(cfg, crystal_size=np.asarray(cfg["crystal_size"])), mapping)
+    centers = gate_centers(space, dict(cfg, crystal_size=np.asarray(cfg["crystal_size"])), mapping)
     rng = np.random.default_rng(3)
     columns = {"RunID1": data["runID"], "RunID2": data["runID"]}
     for hit in (1, 2):
@@ -361,7 +359,6 @@ def test_hit_number_before_axis_naming_is_recognised(tmp_path):
 
 
 def test_min_transaxial_distance_removes_pairs_inside_one_head():
-    from Gimntools.GimnRec.utils import sort_coincidences
     singles = {"time": np.array([0.0, 0.5, 1000.0, 1000.5]),
                "x": np.array([37.0, 45.0, 37.0, -37.0]), "y": np.array([0.0, 10.0, 0.0, 0.0]),
                "z": np.zeros(4), "volume": np.array(["a", "b", "a", "c"])}
@@ -374,7 +371,6 @@ def test_min_transaxial_distance_removes_pairs_inside_one_head():
 
 def test_gate9_singles_tree_time_in_seconds_and_crystal_ids(tmp_path):
     """GATE 9.x Singles (globalPosX, time [s], energy, runID, crystalID, rsectorID) are paired too."""
-    from Gimntools.GimnRec.utils import guess_singles_leaves, is_singles_tree
     e = events(120)
     n = len(e["run"])
     t0 = np.arange(n) * 1e-6                          # 1 µs apart, in seconds
@@ -398,7 +394,6 @@ def test_gate9_singles_tree_time_in_seconds_and_crystal_ids(tmp_path):
 
 
 def test_singles_leaves_with_variant_names():
-    from Gimntools.GimnRec.utils import guess_singles_leaves, is_singles_tree
     names = ["Pos_X", "pos_y", "POSZ", "Time", "Edep", "Run_ID", "UniqueVolumeID"]
     leaves, unit = guess_singles_leaves(names)
     assert leaves == {"x": "Pos_X", "y": "pos_y", "z": "POSZ", "time": "Time", "edep": "Edep",

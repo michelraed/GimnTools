@@ -5,12 +5,6 @@ import os
 from pathlib import Path
 import sqlite3
 
-try:  # Tk is optional: the PySide6 desktop uses this module without it.
-    from tkinter import TclError as _EntryError
-except ImportError:  # pragma: no cover - depends on the Python build
-    _EntryError = ValueError
-
-
 _PREFIX = "desktop."
 
 
@@ -62,7 +56,7 @@ class DesktopSession:
         def capture(*_):
             try:
                 value = var.get()
-            except (_EntryError, ValueError):
+            except ValueError:
                 return  # An entry can be temporarily empty while it is being edited.
             if not isinstance(value, float) or math.isfinite(value):
                 self.remember(key, value)
@@ -103,31 +97,3 @@ class DesktopSession:
             path = selected[0] if isinstance(selected, (list, tuple)) else selected
             self.remember_directory(purpose, path if directory else Path(path).parent)
         return selected
-
-
-def __getattr__(name):
-    # The Tk toolbar needs tkinter; import it only for the legacy Tk launcher.
-    if name == "SessionToolbar":
-        from matplotlib.backends.backend_tkagg import NavigationToolbar2Tk
-
-        class SessionToolbar(NavigationToolbar2Tk):
-            """Keep Matplotlib's save dialog in the same folder as other plot exports."""
-
-            def save_figure(self, *args):
-                import matplotlib
-
-                session = self.winfo_toplevel().session
-                default = matplotlib.rcParams["savefig.directory"]
-                initial = session.directory("figure.save") or default
-                with matplotlib.rc_context({"savefig.directory": initial}):
-                    filename = super().save_figure(*args)
-                    last = matplotlib.rcParams["savefig.directory"]
-                if filename:
-                    session.remember_directory("figure.save", Path(filename).parent)
-                elif last != initial:
-                    session.remember_directory("figure.save", last)
-                return filename
-
-        globals()["SessionToolbar"] = SessionToolbar
-        return SessionToolbar
-    raise AttributeError(name)

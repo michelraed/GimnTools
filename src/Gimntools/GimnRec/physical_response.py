@@ -35,7 +35,7 @@ def pair_codes(heads, pixels):
     return np.sort((a[:, :, None]*(heads*pixels) + b[:, None, :]).ravel())
 
 
-def _dimensions(geometry):
+def archive_dimensions(geometry):
     grid = geometry["image_grid"]["shape_zyx"]
     pixels = geometry["detector"]["pixels"]
     heads = len(geometry["detector"]["heads"])
@@ -80,7 +80,7 @@ class PhysicalPairs:
 
 def write_physical_pairs(path, geometry, provenance, *, emitted, pose, voxel, first, second, count=None):
     """Write registered pair tallies from an independent coincidence/digitizer simulation."""
-    phases, voxels, heads, pixels = _dimensions(geometry)
+    phases, voxels, heads, pixels = archive_dimensions(geometry)
     if not isinstance(provenance, dict) or any(not provenance.get(k) for k in ("engine", "version", "readout")):
         raise ValueError("Physical response provenance requires engine, version and readout description")
     emitted = np.asarray(emitted)
@@ -133,7 +133,7 @@ def read_physical_pairs(path, geometry=None):
                 raise ValueError("Physical response geometry signature is invalid")
             if geometry is not None and signature(saved) != signature(geometry):
                 raise ValueError("Physical response differs in " + _differences(geometry, saved))
-            phases, voxels, heads, pixels = _dimensions(saved)
+            phases, voxels, heads, pixels = archive_dimensions(saved)
             emitted = archive["emitted"]
             sensitivity = archive["sensitivity_by_pose"]
             sizes = (phases*len(pair_codes(heads, pixels)), voxels)

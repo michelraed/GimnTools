@@ -11,12 +11,12 @@ import numpy as np
 
 from Gimntools.GimnRec.listmode import EVENT_COLUMNS
 from Gimntools.GimnRec.sinogramer import Sinogramer
-from Gimntools.GimnRec.utils import _resolve_axes
+from Gimntools.GimnRec.utils import resolve_axes
 
 
 def object_axes(config):
     """List-mode XYZ uses the in-plane sinogram axes followed by the slice axis."""
-    axis, axial = _resolve_axes(config)
+    axis, axial = resolve_axes(config)
     return axis, (*Sinogramer._PLANE_AXES[axis], axial)
 
 

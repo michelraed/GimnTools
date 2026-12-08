@@ -12,7 +12,7 @@ from Gimntools.GimnRec.listmode_response import prepare_listmode_response
 from Gimntools.GimnRec.phantoms import make_phantom
 from Gimntools.GimnRec.pseudo_simulator import _interaction, simulate_listmode
 from Gimntools.GimnRec.root_listmode import export_root_listmode
-from Gimntools.GimnRec.utils import _lor_coordinates, coincidence_to_lor
+from Gimntools.GimnRec.utils import lor_coordinates, coincidence_to_lor
 
 
 ANGLES = {"first": 0., "second": -180.}
@@ -196,7 +196,7 @@ def test_export_petsys_preserves_aligned_hits_and_matches_binning(tmp_path):
     # Detector local rotation 90°, raw XY -> scanner (37, raw X, -raw Y).
     np.testing.assert_allclose(raw[1], [37., -2.5, 2.4, 515., -37., 1.4, -2.3, 505.], atol=1e-12)
     _, df = coincidence_to_lor(root, cfg, ANGLES, list(records), rsectors=MAPPING, workers=1, return_events=True)
-    distance, angle = _lor_coordinates(raw[:, :2], raw[:, 4:6])
+    distance, angle = lor_coordinates(raw[:, :2], raw[:, 4:6])
     np.testing.assert_allclose(df["distance"], distance)
     np.testing.assert_allclose(df["angle"], angle)
 
@@ -287,7 +287,7 @@ def test_export_gate_preserves_sparse_run_ids_and_converts_mev(tmp_path):
         np.testing.assert_array_equal(saved["step_index"], [0, 3])
         np.testing.assert_array_equal(saved["pose_deg"], [0., 45.])
         np.testing.assert_allclose(hits[:, [3, 7]], [[505, 511], [510, 513]])
-    distance, angle = _lor_coordinates(hits[:, :2], hits[:, 4:6])
+    distance, angle = lor_coordinates(hits[:, :2], hits[:, 4:6])
     np.testing.assert_allclose(df["distance"], distance)
     np.testing.assert_allclose(df["angle"], angle)
 
@@ -307,40 +307,30 @@ def test_export_gate_preserves_sparse_run_ids_and_converts_mev(tmp_path):
     np.testing.assert_array_equal(rays, [[40., 2., 4., -41., 1., 3.]] * 2)
 
 
-def test_pseudo_tab_uses_current_montage_and_opens_listmode(tmp_path, monkeypatch):
-    tk = pytest.importorskip("tkinter")
-
-    from Gimntools.GimnRec.ui.app import ReconUI
-
-    monkeypatch.setenv("GIMNTOOLS_DB", str(tmp_path / "ui.db"))
-    try:
-        app = ReconUI()
-    except tk.TclError:
-        pytest.skip("Tk requires a display")
-    try:
-        panel = app.pseudo_panel
-        app.petsys.cfg_form._populate(config("PETSYS"))
-        app.petsys.angles.set_data(ANGLES, MAPPING)
-        app.petsys.var_meas.set("/data/sample.root")
-        panel._use_current_root()
-        assert panel.root_path.get() == "/data/sample.root"
-        assert app.notebook.tab(panel, "text") == "Pseudo-simulator"
-        panel.primaries.set(3000)
-        panel.steps.set("2")
-        panel.phantom_type.set("Homogeneous")
-        panel.preview()
-        assert "Homogeneous" in panel.status.get()
-        output = tmp_path / "ui.npz"
-        monkeypatch.setattr(panel, "_output", lambda _name: str(output))
-        panel._simulate()
-        deadline = monotonic() + 30.
-        while panel.last_output is None and app._active_task and monotonic() < deadline:
-            app.update()
-            sleep(.02)
-        assert panel.last_output == str(output)
-        assert panel.status.get().endswith("coincidences")
-        panel._use()
-        assert app.listmode_panel.path.get() == str(output)
-        assert app.recon_workspace.select() == str(app.listmode_panel)
-    finally:
-        app.destroy()
+def test_pseudo_tab_uses_current_montage_and_opens_listmode(window, tmp_path, monkeypatch, qapp):
+    panel, fields = window.pseudo_panel, window.pseudo_panel.fields
+    window.petsys.cfg_form._populate(config("PETSYS"))
+    window.petsys.angles.set_data(ANGLES, MAPPING)
+    window.petsys.var_meas.set("/data/sample.root")
+    panel._use_current_root()
+    assert fields.root_path.get() == "/data/sample.root"
+    fields.primaries.set(3000)
+    fields.steps.set("2")
+    fields.phantom_type.set("Homogeneous")
+    panel.preview()
+    assert "Homogeneous" in panel.status.get()
+    output = tmp_path / "ui.npz"
+    monkeypatch.setattr(panel, "_output", lambda _name: str(output))
+    panel._simulate()
+    deadline = monotonic() + 30.
+    while monotonic() < deadline:
+        window.drain()
+        qapp.processEvents()
+        if panel.last_output is not None and window._active_task is None:
+            break
+        sleep(.02)
+    assert panel.last_output == str(output)
+    assert panel.status.get().endswith("coincidences")
+    panel._use()
+    assert window.listmode_panel.fields.path.get() == str(output)
+    assert window.stack.currentWidget() is window.listmode_panel

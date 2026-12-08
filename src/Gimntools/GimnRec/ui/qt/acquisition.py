@@ -11,6 +11,9 @@ from PySide6.QtWidgets import (
 
 from Gimntools.GimnRec.data_loaders import generate_rsector_angle
 from Gimntools.GimnRec.detector_response import CRYSTAL_MATERIALS, DEFAULT_FACE_WIDTH_MM, crystal_material
+from Gimntools.GimnRec.gate_input import (
+    GATE_ROLES, SINGLES_POLICIES, GateOptions, guess_gate_branches, is_singles_tree, root_trees,
+)
 from Gimntools.GimnRec.ui.qt.core import (
     ScrollColumn, Section, Table, Var, bind, button, filedialog, hint, messagebox, row,
 )
@@ -376,7 +379,6 @@ class GatePanel(_AcquisitionPage):
                    tooltip="Gantry angle of the first run; run k is at this angle + k × step. Use it when the "
                            "simulation places its positions with an offset (for example half a step)")
         self.var_root.trace_add("write", self._refresh_trees)
-        from Gimntools.GimnRec.utils import GATE_ROLES
         self.leaves = self.add(Section("Tree leaves"))
         self.leaves.note("Choose the leaf that holds each value. Suggestions follow GATE 9.x "
                          "(globalPosX1, runID, energy1) and GATE 10 (PostPosition_X1, RunID1, "
@@ -386,7 +388,6 @@ class GatePanel(_AcquisitionPage):
             self.leaf_vars[role] = Var("")
             self.leaf_boxes[role] = box = self.leaves.combo(label, self.leaf_vars[role], [])
             box.setPlaceholderText("not used")
-        from Gimntools.GimnRec.utils import SINGLES_POLICIES
         self.singles = self.add(Section("Coincidence sorting (singles tree)"))
         self.singles.note("This tree holds singles, one per row (GATE 10 DigitizerAdderActor output). "
                           "GimnTools pairs them as opengate's CoincidenceSorter does: time-sorted singles, "
@@ -406,6 +407,7 @@ class GatePanel(_AcquisitionPage):
                                                "removes pairs inside one head")
         self.singles.combo("Transaxial plane", self.var_plane, ["XY", "YZ", "XZ"])
         self.singles.hide()
+        self.is_singles = False
         self.var_tree.trace_add("write", self._refresh_leaves)
         files.spin("Threads", self.var_sino_threads, 0, 16, tooltip="0 chooses automatically (up to four)")
         files.check("Interpolate radially (crystalID)", self.var_interp)
@@ -421,7 +423,6 @@ class GatePanel(_AcquisitionPage):
     @staticmethod
     def _trees(path):
         import uproot
-        from Gimntools.GimnRec.utils import root_trees
         with uproot.open(path) as root:
             return root_trees(root)
 
@@ -448,7 +449,6 @@ class GatePanel(_AcquisitionPage):
 
     def _refresh_leaves(self):
         """List the leaves of the selected tree and preselect the recognised ones."""
-        from Gimntools.GimnRec.utils import guess_gate_branches
         path, tree = self.var_root.get(), self.var_tree.get()
         leaves = []
         if path and tree:
@@ -458,7 +458,6 @@ class GatePanel(_AcquisitionPage):
                     leaves = list(root[tree].keys())
             except Exception as exc:
                 self.tree_hint.setText(f"Could not read the leaves of {tree}: {exc}")
-        from Gimntools.GimnRec.utils import is_singles_tree
         self.is_singles = bool(leaves) and is_singles_tree(leaves)
         self.singles.setVisible(self.is_singles)
         self.leaves.setVisible(not self.is_singles)
@@ -502,25 +501,14 @@ class GatePanel(_AcquisitionPage):
             tree = self._choose_tree(paths[0])
             if tree is None:
                 return
-            cfg = dict(self.cfg_form.get_config(), gate_tree=tree,
-                       gate_start_angle_deg=float(self.var_start_angle.get()))
-            selection = {} if getattr(self, "is_singles", False) else self.branch_selection()
-            if getattr(self, "is_singles", False):
-                cfg.update(gate_coincidence_window_ns=float(self.var_window_ns.get()),
-                           gate_multiples_policy=self.var_policy.get(),
-                           gate_min_transaxial_distance_mm=float(self.var_min_transaxial.get()) or None,
-                           gate_transaxial_plane=self.var_plane.get())
-            if selection:
-                from Gimntools.GimnRec.utils import GATE_ROLES
-                from Gimntools.GimnRec.utils import CRYSTAL_ROLES
-                crystal = cfg.get("process_as") == "CrystalID" and all(r in selection for r in CRYSTAL_ROLES)
-                # Without crystal IDs the positions are read (CrystalID assigns them to crystal centres).
-                needed = CRYSTAL_ROLES if crystal else [r for r in self.leaf_vars if r.startswith("globalPos")]
-                missing = [GATE_ROLES[r] for r in needed if r not in selection]
-                if missing:
-                    messagebox.showwarning("Leaves missing", "Choose a leaf for: " + ", ".join(missing), parent=self)
-                    return
-                cfg["gate_branches"] = selection
+            options = dict(tree=tree, start_angle_deg=float(self.var_start_angle.get()),
+                           branches=None if self.is_singles else self.branch_selection() or None)
+            if self.is_singles:
+                options.update(coincidence_window_ns=float(self.var_window_ns.get()),
+                               multiples_policy=self.var_policy.get(),
+                               min_transaxial_distance_mm=float(self.var_min_transaxial.get()) or None,
+                               transaxial_plane=self.var_plane.get())
+            cfg = GateOptions(**options).into(self.cfg_form.get_config())
             spec = dict(cfg=cfg, angles=self.angles.get_angles(),
                         rsec=self.angles.get_rsectors(), interpolate=self.var_interp.get(),
                         n_dist=self.var_ndist.get(), angular_sigma=self.var_asigma.get(),
@@ -689,7 +677,7 @@ class PetsysPanel(_AcquisitionPage):
             srange = cfg.get("sino_range_mm", float(cfg["crystal_size"][1]))
             name = spec["name"].strip() or os.path.basename(spec["path"]).replace(".root", "")
             self.app.set_sinogram(sino, fov, srange, source="PETSYS", detector_config=cfg,
-                                  angles_override=angles, name=name, norm=norm, background=background,
+                                  angles_deg=angles, name=name, norm=norm, background=background,
                                   dx_cor_mm=dx, dy_cor_mm=dy, acquisition=acquisition)
         except Exception:
             self.app.error(traceback.format_exc())

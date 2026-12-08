@@ -58,7 +58,7 @@ Acknowledged approximations (stated for scientific honesty):
 
 import numpy as np
 
-__all__ = ["geometric_norm_sinogram", "apply_norm_to_sinogram", "crystal_pair_coverage"]
+__all__ = ["geometric_norm_sinogram", "apply_norm_to_sinogram", "crystal_pair_coverage", "report_coverage"]
 
 
 def _plane_radius(detector_config, doi):
@@ -227,15 +227,14 @@ def crystal_pair_coverage(acquisition, sino_shape, sino_range_mm, face_width_mm=
         When the acquisition does not describe two opposing segmented heads
         with discrete poses (the geometry this enumeration supports).
     """
-    from Gimntools.GimnRec.detector_response import DEFAULT_FACE_WIDTH_MM, _nominal_pairs
+    from Gimntools.GimnRec.detector_response import face_width_mm as detector_face_width_mm, nominal_pairs
 
     if not acquisition:
         raise ValueError("Crystal-pair coverage needs the acquisition metadata of a ROOT-built sinogram")
     cfg = acquisition["detector_config"]
-    face = float(face_width_mm if face_width_mm is not None
-                 else cfg.get("crystal_face_width_mm", DEFAULT_FACE_WIDTH_MM))
+    face = float(face_width_mm if face_width_mm is not None else detector_face_width_mm(cfg))
     n_dist, n_ang = map(int, sino_shape)
-    rows, _ = _nominal_pairs(acquisition, (n_dist, n_ang), float(sino_range_mm), face)
+    rows, _ = nominal_pairs(acquisition, (n_dist, n_ang), float(sino_range_mm), face)
     coverage = np.zeros(n_dist * n_ang, dtype=np.float64)
     for index, pairs in rows.items():
         coverage[index] = sum(pair[-1] for pair in pairs)
@@ -244,3 +243,18 @@ def crystal_pair_coverage(acquisition, sino_shape, sino_range_mm, face_width_mm=
         raise ValueError("No crystal pair reaches the sinogram grid; check the detector setup")
     return coverage / coverage.max()
 
+
+def report_coverage(acquisition, sino_shape, sino_range_mm, log=print):
+    """``crystal_pair_coverage`` for EM, or None when the geometry cannot be enumerated.
+
+    Logs what happened either way, so a run without the coverage map says so instead of
+    silently treating every bin as measured.
+    """
+    try:
+        coverage = crystal_pair_coverage(acquisition, sino_shape, sino_range_mm)
+    except (KeyError, TypeError, ValueError) as exc:
+        log(f"crystal-pair coverage unavailable ({exc}); every bin is treated as measured")
+        return None
+    log(f"crystal-pair coverage: {np.count_nonzero(coverage)} of {coverage.size} bins measured; "
+        "the others get zero sensitivity")
+    return coverage

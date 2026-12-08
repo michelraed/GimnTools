@@ -6,11 +6,14 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from Gimntools.GimnRec.data_loaders import require_valid_detector_config
-from Gimntools.GimnRec.detector_response import PETSYS_ID_BRANCHES, _gimnroot_offsets
+from Gimntools.GimnRec.detector_response import PETSYS_ID_BRANCHES, gimnroot_offsets
 from Gimntools.GimnRec.listmode_io import event_rows, object_axes, write_listmode
 from Gimntools.GimnRec.listmode_response import READOUT_TOLERANCE_MM
 from Gimntools.GimnRec.systemSpace import DetectorReference, systemSpace
-from Gimntools.GimnRec.utils import _gate_centers, _gate_points, _gate_run_step, _gate_start_deg, _petsys_points, gate_branch_map, gate_tree_name
+from Gimntools.GimnRec.gate_input import (
+    gate_branch_map, gate_centers, gate_points, gate_run_step, gate_start_deg, gate_tree_name, is_singles_tree,
+)
+from Gimntools.GimnRec.utils import petsys_points
 
 _GATE_DEGREE_BRANCHES = ("pose_deg", "gantry_deg", "rotationAngleDeg", "gantryAngleDeg",
                          "angleGantry", "angleGantry_1", "rotationAngle", "gantryAngle")
@@ -59,6 +62,9 @@ def export_root_listmode(root_path, output, config, detector_angles, mapping, *,
         if tree_name not in root:
             raise ValueError(f"ROOT needs the {tree_name} event tree. A histogram cannot supply the two hits")
         tree = root[tree_name]
+        if fmt != "PETSYS" and is_singles_tree(tree.keys()):
+            raise ValueError(f"The {tree_name!r} tree holds singles; list-mode export needs a coincidence tree "
+                             "(hit-1 and hit-2 positions). Singles trees are supported for sinograms only")
         available = set(tree.keys())
         # GATE 10 branch names are read under their GATE 9.x names below.
         names = gate_branch_map(available, config) if fmt != "PETSYS" else {}
@@ -89,8 +95,8 @@ def export_root_listmode(root_path, output, config, detector_angles, mapping, *,
                 raise ValueError("GATE ROOT needs energy1/2 or edep1/2 branches for list-mode export")
             angle_branch, angle_unit = _gate_angle_field(available, gate_angle_branch, gate_angle_unit)
             already_in_object_frame = config["process_as"] == "GeneralGlobalPosition"
-            step = _gate_run_step(config) if not angle_branch else 0.
-            centers = (_gate_centers(space, config, mapping)
+            step = gate_run_step(config) if not angle_branch else 0.
+            centers = (gate_centers(space, config, mapping)
                        if config["process_as"] == "CrystalID" and not gate_global_hits else None)
             branches = [*energy_fields]
             if step or "runID" in available:
@@ -125,7 +131,7 @@ def export_root_listmode(root_path, output, config, detector_angles, mapping, *,
                 visited += size
                 if fmt == "PETSYS":
                     energy_window = (config["e_min"], config["e_max"])
-                    points, accepted = _petsys_points(data, slice(None), space, mapping, rotation, origin, energy_window)
+                    points, accepted = petsys_points(data, slice(None), space, mapping, rotation, origin, energy_window)
                     if not points:
                         if progress:
                             progress(visited, tree.num_entries)
@@ -142,12 +148,12 @@ def export_root_listmode(root_path, output, config, detector_angles, mapping, *,
                             raise ValueError(f"GATE ROOT has nonfinite angles in {angle_branch!r}")
                         if angle_unit == "rad":
                             poses = np.rad2deg(poses)
-                        points, _ = _gate_points(data, slice(None), space, centers, 0.,
+                        points, _ = gate_points(data, slice(None), space, centers, 0.,
                             pose_degrees=None if already_in_object_frame else poses)
                     else:
-                        start = _gate_start_deg(config)
+                        start = gate_start_deg(config)
                         poses = start + indices * step
-                        points, _ = _gate_points(data, slice(None), space, centers, step, start_deg=start)
+                        points, _ = gate_points(data, slice(None), space, centers, step, start_deg=start)
                     scale = 1000. if gate_energy_unit == "MeV" else 1.
                     energies = [data[key].astype(float) * scale for key in energy_fields]
                 rows = event_rows(*(hit[:, axes] for hit in points), energies)
@@ -157,7 +163,7 @@ def export_root_listmode(root_path, output, config, detector_angles, mapping, *,
                     retained = accepted.copy()
                     retained[accepted] = valid
                     for hit in (1, 2):
-                        offsets, good, _, _ = _gimnroot_offsets(data, slice(None), hit, retained, pitch)
+                        offsets, good, _, _ = gimnroot_offsets(data, slice(None), hit, retained, pitch)
                         invalid_alignment += np.count_nonzero(~good)
                         chips = data[f"chipID_{hit}"][retained][good]
                         for chip in np.unique(chips):

@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 
 from Gimntools.GimnRec.storage import Store
 from Gimntools.GimnRec.ui.qt.core import messagebox
-from Gimntools.GimnRec.ui.qt.theme import Theme, icon
+from Gimntools.GimnRec.ui.qt.theme import PREFERRED_FONTS, Theme, icon
 from Gimntools.GimnRec.ui.session import DesktopSession
 from Gimntools.GimnRec.ui.workspace import Workspace
 
@@ -175,8 +175,7 @@ class MainWindow(QMainWindow, Workspace):
         menu.addSeparator()
         fonts = menu.addMenu("Interface font")
         families = sorted(set(QFontDatabase.families()), key=str.casefold)
-        preferred = [f for f in ("Inter", "Noto Sans", "Segoe UI", "Helvetica Neue", "DejaVu Sans", "Ubuntu")
-                     if f in families]
+        preferred = [f for f in PREFERRED_FONTS if f in families]
         fgroup = QActionGroup(fonts)
         for family in preferred + [None] + [f for f in families if f not in preferred][:40]:
             if family is None:
@@ -305,13 +304,7 @@ def main(argv=None):
     app.setApplicationName("GimnTools")
     app.setOrganizationName("GimnTools")
     store = Store()
-    mode = store.get_setting("desktop_theme", store.get_setting("vtk_desktop_theme", "system"))
-    font = store.get_settings("desktop.").get("desktop.ui.font")
-    families = set(QFontDatabase.families())
-    if font not in families:
-        font = next((f for f in ("Inter", "Noto Sans", "Segoe UI", "Helvetica Neue", "DejaVu Sans")
-                     if f in families), app.font().family())
-    theme = Theme(app, mode=mode, font_family=font)
+    theme = Theme.from_store(app, store)
     theme.apply()
     window = MainWindow(theme, store)
     window.show()

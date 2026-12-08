@@ -1,7 +1,5 @@
 """Measured PETSYS poses, GATE run indexing and batch GUI workflows."""
 
-from types import SimpleNamespace
-
 import numpy as np
 import pytest
 import uproot
@@ -40,77 +38,72 @@ def test_gate_counts_observed_runs_without_reindexing_the_rotation_plan(tmp_path
     assert model.doi.nnz > 0
 
 
-def test_build_archive_and_reconstruct_two_petsys_sinograms(tmp_path, monkeypatch):
-    tk = pytest.importorskip("tkinter")
-    from Gimntools.GimnRec.ui import app as ui
+def test_build_archive_and_reconstruct_two_petsys_sinograms(window, tmp_path, monkeypatch):
+    from Gimntools.GimnRec.ui.qt import reconstruction as qt_recon
+    from Gimntools.GimnRec.ui.qt.core import filedialog
 
-    monkeypatch.setenv("GIMNTOOLS_DB", str(tmp_path / "profiles.db"))
-    try:
-        app = ui.ReconUI()
-    except tk.TclError as exc:
-        pytest.skip(f"Tk display unavailable: {exc}")
-    try:
-        errors = []
-        monkeypatch.setattr(app, "error", errors.append)
+    errors = []
+    monkeypatch.setattr(window, "error", errors.append)
 
-        def immediate(_label, target, *args):
-            target(*args)
-            return True
+    def immediate(_label, target, *args):
+        target(*args)
+        return True
 
-        monkeypatch.setattr(app, "start_worker", immediate)
-        paths = tuple(tmp_path / f"sample-{n}.root" for n in (4, 7))
-        for path, n in zip(paths, (4, 7)):
-            write_aligned_gimnroot(path, poses=n)
-        cfg, angles, mapping = setup_geometry("PETSYS")
-        cfg.update(sipm_pixel_n=[8, 8], crystal_size=[20, 26.88, 26.88],
-                   Half_FOV=35, sino_range_mm=26.88)
-        app.petsys.cfg_form._populate(cfg)
-        app.petsys.angles.set_data(angles, mapping)
-        app.petsys._build_async(paths=paths)
-        assert not errors, errors
-        assert [entry["name"] for entry in app.sinograms] == ["sample-4_rotang_4", "sample-7_rotang_7"]
-        assert [entry["sino"].shape[-1] for entry in app.sinograms] == [60, 105]
-        assert app.petsys.cfg_form.get_config()["rotation_angles"] == 6
+    monkeypatch.setattr(window, "start_worker", immediate)
+    paths = tuple(tmp_path / f"sample-{n}.root" for n in (4, 7))
+    for path, n in zip(paths, (4, 7)):
+        write_aligned_gimnroot(path, poses=n)
+    cfg, angles, mapping = setup_geometry("PETSYS")
+    cfg.update(sipm_pixel_n=[8, 8], crystal_size=[20, 26.88, 26.88],
+               Half_FOV=35, sino_range_mm=26.88)
+    window.petsys.cfg_form._populate(cfg)
+    window.petsys.angles.set_data(angles, mapping)
+    window.petsys._build_async(paths=paths)
+    window.drain()
+    assert not errors, errors
+    assert [entry["name"] for entry in window.sinograms] == ["sample-4_rotang_4", "sample-7_rotang_7"]
+    assert [entry["sino"].shape[-1] for entry in window.sinograms] == [60, 105]
+    assert window.petsys.cfg_form.get_config()["rotation_angles"] == 6
 
-        app.sinograms[1]["cor_mm"] = 0.14
-        export_dir = tmp_path / "export"
-        export_dir.mkdir()
-        monkeypatch.setattr(ui, "_BatchSinograms",
-                            lambda _parent, entries, **_kwargs: SimpleNamespace(result=entries))
-        monkeypatch.setattr(ui.filedialog, "askdirectory", lambda **_kwargs: export_dir)
-        app.sino_panel._save_files()
-        assert not errors, errors
-        archived = tuple(export_dir / (entry["name"] + ".npz") for entry in app.sinograms)
-        for path, entry in zip(archived, app.sinograms):
-            restored = load_sinogram(path)
-            np.testing.assert_array_equal(restored["sino"], entry["sino"])
-            assert restored["cor_mm"] == entry["cor_mm"]
-            assert restored["acquisition"]["measurement"] == path.name.split("_rotang_")[0] + ".root"
-        for path in paths:
-            path.unlink()
-        damaged = tmp_path / "damaged.npz"
-        damaged.write_bytes(b"PK\x03\x04")
-        app.sinograms.clear()
-        monkeypatch.setattr(ui.filedialog, "askopenfilenames",
-                            lambda **_kwargs: (archived[0], damaged, archived[1]))
-        app.sino_panel._load_files()
-        assert len(errors) == 1 and str(errors.pop()).startswith("damaged.npz:")
-        assert [entry["acquisition"]["observed_count"] for entry in app.sinograms] == [4, 7]
+    window.sinograms[1]["cor_mm"] = 0.14
+    export_dir = tmp_path / "export"
+    export_dir.mkdir()
+    monkeypatch.setattr(qt_recon, "select_entries", lambda _parent, entries, **_kwargs: entries)
+    monkeypatch.setattr(filedialog, "askdirectory", staticmethod(lambda **_kwargs: str(export_dir)))
+    window.sino_panel._save_files()
+    window.drain()
+    assert not errors, errors
+    archived = tuple(export_dir / (entry["name"] + ".npz") for entry in window.sinograms)
+    for path, entry in zip(archived, window.sinograms):
+        restored = load_sinogram(path)
+        np.testing.assert_array_equal(restored["sino"], entry["sino"])
+        assert restored["cor_mm"] == entry["cor_mm"]
+        assert restored["acquisition"]["measurement"] == path.name.split("_rotang_")[0] + ".root"
+    for path in paths:
+        path.unlink()
+    damaged = tmp_path / "damaged.npz"
+    damaged.write_bytes(b"PK\x03\x04")
+    window.sinograms.clear()
+    monkeypatch.setattr(filedialog, "askopenfilenames",
+                        staticmethod(lambda **_kwargs: (str(archived[0]), str(damaged), str(archived[1]))))
+    window.sino_panel._load_files()
+    window.drain()
+    assert len(errors) == 1 and str(errors.pop()).startswith("damaged.npz:")
+    assert [entry["acquisition"]["observed_count"] for entry in window.sinograms] == [4, 7]
 
-        panel = app.recon_panel
-        panel.v["method"].set("mlem")
-        panel.v["iters"].set(1)
-        panel.v["gevery"].set(0)
-        panel.v["response_mode"].set("Analytical detector response")
-        panel._recon_batch()
-        assert not errors, errors
-        assert [r["name"] for r in app.reconstructions] == [
-            "sample-4_rotang_4_mlem", "sample-7_rotang_7_mlem"]
-        assert [r["geometry"]["cor_mm"] for r in app.reconstructions] == [0.0, 0.14]
-        assert all(np.isfinite(r["volume"]).all() and r["volume"].max() > 0
-                   for r in app.reconstructions)
-    finally:
-        app.destroy()
+    panel = window.recon_panel
+    panel.v["method"].set("mlem")
+    panel.v["iters"].set(1)
+    panel.v["gevery"].set(0)
+    panel.v["response_mode"].set("Analytical detector response")
+    panel._recon_batch()
+    window.drain()
+    assert not errors, errors
+    assert [r["name"] for r in window.reconstructions] == [
+        "sample-4_rotang_4_mlem", "sample-7_rotang_7_mlem"]
+    assert [r["geometry"]["cor_mm"] for r in window.reconstructions] == [0.0, 0.14]
+    assert all(np.isfinite(r["volume"]).all() and r["volume"].max() > 0
+               for r in window.reconstructions)
 
 
 @pytest.mark.parametrize("mode", ["CrystalID", "GateGlobalPositions", "GeneralGlobalPosition", "PaulGlobalPosition"])

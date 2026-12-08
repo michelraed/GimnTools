@@ -59,48 +59,34 @@ def test_dicom_export_preserves_constant_values_and_separates_runs(tmp_path):
         export_dicom_series(*args, **dict(opts, study_name=""))
 
 
-def test_dicom_tab_exports_only_selected_volume(tmp_path, monkeypatch):
-    tk = pytest.importorskip("tkinter")
-    from Gimntools.GimnRec.ui.app import ReconUI
-    from Gimntools.GimnRec.ui import dicom_panel
+def test_dicom_tab_exports_only_selected_volume(window, tmp_path, monkeypatch):
+    from Gimntools.GimnRec.ui.qt import dicom as dicom_panel
 
-    monkeypatch.setenv("GIMNTOOLS_DB", str(tmp_path / "ui.db"))
-    try:
-        app = ReconUI()
-    except tk.TclError as exc:
-        pytest.skip(f"Tk display unavailable: {exc}")
-    try:
-        panel = app.dicom_panel
-        assert panel.equipment.get() == "GIMN_PET"
-        assert "disabled" in panel.save.state()
-        out = tmp_path / "exports"
-        out.mkdir()
-        app.add_reconstruction({"name": "coarse", "volume": np.ones((2, 4, 4)),
-                                "spacing": (1.5, 1.5, 3.36)})
-        app.add_reconstruction({"name": "fine", "volume": np.full((3, 6, 6), 2.0),
-                                "spacing": (0.84, 0.84, 3.36)})
-        panel.refresh()
-        panel.reconstruction.set("fine")
-        panel.study.set("Phantom axial")
-        panel.equipment.set("GIMN_PET_BGO")
-        monkeypatch.setattr(dicom_panel.filedialog, "askdirectory", lambda **_kw: str(out))
-
-        def immediate(_label, fn):
-            fn()
-            return True
-
-        monkeypatch.setattr(app, "start_worker", immediate)
-        panel.save.invoke()
-        app.after_cancel(app._drain_job)
-        app._drain()
-        files = sorted(out.glob("*/*.dcm"))
-        assert len(files) == 3
-        assert "Saved series" in panel.result.cget("text")
-        first = pydicom.dcmread(files[0])
-        assert first.SeriesDescription == "fine"
-        assert first.StudyDescription == "Phantom axial"
-        assert first.ManufacturerModelName == "GIMN_PET_BGO"
-        assert first.Rows == first.Columns == 6
-        np.testing.assert_allclose(first.PixelSpacing, [0.84, 0.84])
-    finally:
-        app.destroy()
+    panel = window.dicom_panel
+    assert panel.fields.equipment.get() == "GIMN_PET"
+    assert not panel.export_button.isEnabled()
+    out = tmp_path / "exports"
+    out.mkdir()
+    window.add_reconstruction({"name": "coarse", "volume": np.ones((2, 4, 4)),
+                               "spacing": (1.5, 1.5, 3.36)})
+    window.add_reconstruction({"name": "fine", "volume": np.full((3, 6, 6), 2.0),
+                               "spacing": (0.84, 0.84, 3.36)})
+    window.drain()
+    panel.refresh()
+    panel.reconstruction.set("fine")
+    panel.fields.study.set("Phantom axial")
+    panel.fields.equipment.set("GIMN_PET_BGO")
+    assert panel.export_button.isEnabled()
+    monkeypatch.setattr(dicom_panel.filedialog, "askdirectory", lambda **_kw: str(out))
+    monkeypatch.setattr(window, "start_worker", lambda _label, fn: fn() or True)
+    panel.export_button.click()
+    window.drain()
+    files = sorted(out.glob("*/*.dcm"))
+    assert len(files) == 3
+    assert "Saved series" in panel.result.get()
+    first = pydicom.dcmread(files[0])
+    assert first.SeriesDescription == "fine"
+    assert first.StudyDescription == "Phantom axial"
+    assert first.ManufacturerModelName == "GIMN_PET_BGO"
+    assert first.Rows == first.Columns == 6
+    np.testing.assert_allclose(first.PixelSpacing, [0.84, 0.84])

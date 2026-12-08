@@ -61,7 +61,7 @@ def load_sinogram(path):
             else:
                 raise ValueError("Sinogram archive must identify PETSYS or GATE data")
             result = {key: entry[key] for key in _FIELDS}
-            result.update(sino=file["counts"], angles_override=file["angles_deg"],
+            result.update(sino=file["counts"], angles_deg=file["angles_deg"],
                           norm=file["norm"] if "norm" in file else None,
                           background=file["background"] if "background" in file else None)
     except (KeyError, TypeError, AttributeError, BadZipFile) as exc:

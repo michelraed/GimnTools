@@ -28,71 +28,11 @@ Usage:
 
 import os
 import numpy as np
-import matplotlib.pyplot as plt
-from scipy.ndimage import shift as nd_shift
 
 
 # ---------------------------------------------------------------------------
 #  Applying the corrections to the sinogram
 # ---------------------------------------------------------------------------
-
-def apply_cor_shift(sino_3d, dx_mm, dy_mm, distances, angles_deg):
-    """
-    Apply the centre-of-rotation correction: an angle-dependent radial
-    shift of -(dx*cos(theta) + dy*sin(theta)) mm.
-    """
-    n_slices, n_dist, n_ang = sino_3d.shape
-    angles_rad = np.deg2rad(angles_deg)
-    sino_pixel = (distances[-1] - distances[0]) / (n_dist - 1)
-    shifts_mm = -(dx_mm * np.cos(angles_rad) + dy_mm * np.sin(angles_rad))
-    shifts_pix = shifts_mm / sino_pixel
-
-    out = np.empty_like(sino_3d, dtype=np.float64)
-    for z in range(n_slices):
-        for th in range(n_ang):
-            out[z, :, th] = nd_shift(
-                sino_3d[z, :, th].astype(np.float64),
-                shifts_pix[th],
-                order=1, prefilter=False, mode='constant', cval=0.0,
-            )
-    return out
-
-
-def apply_angular_offset(sino_3d, angles_deg, phi_offset_deg):
-    """Resample a parallel-beam sinogram angularly with Radon parity.
-
-    Across a 180-degree boundary p(r,theta+pi)=p(-r,theta). This function
-    is a display/compatibility resampler; for Poisson MLEM/OSEM prefer
-    modifying the physical angle array (angles_deg + phi_offset_deg), with
-    no bin interpolation or artificial count correlations.
-    """
-    arr = np.asarray(sino_3d, dtype=np.float64)
-    if arr.ndim != 3 or not np.isfinite(arr).all():
-        raise ValueError("sinogram must be finite (slice, radial, angle)")
-    theta = np.asarray(angles_deg, dtype=float)
-    if theta.shape != (arr.shape[2],) or not np.isfinite(theta).all():
-        raise ValueError("angles_deg does not match sinogram")
-    if not np.isfinite(phi_offset_deg):
-        raise ValueError("phi_offset_deg must be finite")
-    if abs(phi_offset_deg) < 1e-12:
-        return arr.copy()
-    # Uniform angular bins are required for this interpolation.
-    n_ang = arr.shape[2]
-    step = 180.0 / n_ang
-    if not np.allclose(np.diff(theta), step, atol=1e-6, rtol=1e-6):
-        raise ValueError("angular resampling requires uniformly spaced angles")
-    shift_bins = phi_offset_deg / step
-    out = np.empty_like(arr)
-    for j in range(n_ang):
-        u = j - shift_bins
-        i = int(np.floor(u))
-        f = u - i
-        left = arr[:, ::-1, i % n_ang] if (i // n_ang) % 2 else arr[:, :, i % n_ang]
-        right = (arr[:, ::-1, (i+1) % n_ang] if ((i+1) // n_ang) % 2
-                 else arr[:, :, (i+1) % n_ang])
-        out[:, :, j] = (1.0-f)*left + f*right
-    return out
-
 
 # ---------------------------------------------------------------------------
 #  Main pipeline (replacement for the legacy process_file)
@@ -106,7 +46,6 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
                      ramLak_fn,
                      plot_stages_fn=None,
                      plot_comparison_fn=None,
-                     plot_profiles_fn=None,
                      fwhm_mm=3.0, n_dist_out=128, angular_sigma=0.5,
                      recon_iters=10, recon_subsets=5, mlem_iters=100,
                      gauss_every=5, gauss_sigma=0.4, use_psf=False,   # -> regularization_*
@@ -250,8 +189,6 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
         sino_fbp = smooth_angular_fn(sino_fbp, sigma_bins=angular_sigma)
         print("  FBP angular smoothing only (EM raw count histograms unchanged)")
     sino_cal = sino_src  # legacy result key; now explicitly unresampled prompts
-    sino_raw = sino_src
-    sino_s = sino_fbp
     n_dist_eff = sino_src.shape[1]
     sino_pixel = sino_range_mm / n_dist_eff
     distances = np.linspace(-sino_range_mm/2 + sino_pixel/2,
@@ -288,16 +225,8 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
     em_options = {"response": response} if response is not None else {}
     coverage = None
     if model_coverage and response is None and any(m in methods for m in ("osem", "mlem")):
-        # Unreached (radial, angle) bins are unmeasured, not zero counts.
-        from Gimntools.GimnRec.normalization import crystal_pair_coverage
-        try:
-            coverage = crystal_pair_coverage(acquisition, sino_src.shape[1:], sino_range_mm)
-        except (KeyError, TypeError, ValueError) as exc:
-            print(f"  [WARN] crystal-pair coverage unavailable ({exc}); "
-                  "EM treats every bin as measured")
-        else:
-            print(f"  Crystal-pair coverage: {np.count_nonzero(coverage)} of {coverage.size} "
-                  "bins measured; the others get zero sensitivity in EM")
+        from Gimntools.GimnRec.normalization import report_coverage
+        coverage = report_coverage(acquisition, sino_src.shape[1:], sino_range_mm, log=lambda m: print(f"  {m}"))
     outputs = {}
     geometry = None
     for method in methods:
@@ -331,24 +260,14 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
 
     # Store JSON as Unicode arrays rather than object dictionaries. The
     # resulting NPZ can be loaded securely with allow_pickle=False.
-    import json
-    def serializable(obj):
-        if isinstance(obj, np.ndarray):
-            return obj.tolist()
-        if isinstance(obj, (np.integer, np.floating)):
-            return obj.item()
-        if isinstance(obj, dict):
-            return {str(k): serializable(v) for k, v in obj.items()}
-        if isinstance(obj, (tuple, list)):
-            return [serializable(v) for v in obj]
-        return obj
+    from Gimntools.GimnRec.storage import dumps
     out_name = f"{output_prefix}recon_{name}.npz"
     np.savez_compressed(out_name, sino_raw=sino_src,
                         sino_background=background,
                         sino_fbp=sino_fbp, sino_calibrated=sino_cal,
                         distances=distances, angles_deg=angles,
-                        calibration_used_json=json.dumps(serializable(calibration)),
-                        geometry_json=json.dumps(serializable(geometry)),
+                        calibration_used_json=dumps(calibration),
+                        geometry_json=dumps(geometry),
                         background_scale=float(background_scale),
                         **outputs)
     print(f"  Saved: {out_name}")

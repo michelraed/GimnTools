@@ -2,10 +2,7 @@ from Gimntools.GimnRec.projectors import siddon_forward_2d,siddon_backward_2d
 from Gimntools.GimnRec.filters import ramLak, convolve_sino_1d, apply_filter_to_sinogram
 from Gimntools.GimnRec.reconstruction_backend import reconstruction_accelerator
 from math import ceil
-from scipy.interpolate import interp1d
-from scipy.ndimage import gaussian_filter1d, gaussian_filter
-from scipy.spatial.transform import Rotation as ROT
-import scipy.fft as fft
+from scipy.ndimage import gaussian_filter
 import warnings
 import numpy as np
 
@@ -506,6 +503,11 @@ class siddon_reconstructor:
                                    self.img_pixel, self.img_min,
                                    self.sino_pixel, self.rays_per_bin,
                                    self.backproject_chunks)
+
+    @property
+    def accelerator(self):
+        """The CUDA worker serving this reconstructor, or None on the CPU backend."""
+        return self._accelerator
 
     def project(self, image, angles_deg, psf_kernel=None):
         """Forward-project with this reconstructor's geometry (grid, COR, rays per bin).

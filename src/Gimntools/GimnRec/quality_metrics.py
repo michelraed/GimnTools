@@ -33,14 +33,12 @@ from matplotlib.path import Path as _MplPath
 import matplotlib.pyplot as plt
 from scipy.optimize import curve_fit
 
+from Gimntools.GimnRec.filters import FWHM_PER_SIGMA
+
 
 # ---------------------------------------------------------------------------
 #  Basic utilities
 # ---------------------------------------------------------------------------
-
-def _gaussian_1d(x, amp, mu, sigma, bg):
-    return amp * np.exp(-0.5 * ((x - mu) / sigma) ** 2) + bg
-
 
 def _gaussian_2d(xy, amp, mu_x, mu_y, sigma_x, sigma_y, theta, bg):
     x, y = xy
@@ -51,7 +49,7 @@ def _gaussian_2d(xy, amp, mu_x, mu_y, sigma_x, sigma_y, theta, bg):
                                 + c*(y-mu_y)**2))
 
 
-def _sigma_to_fwhm(s): return 2.3548200450309493 * s
+def _sigma_to_fwhm(s): return FWHM_PER_SIGMA * s
 
 
 def image_axes(image_2d, fov_mm):
@@ -89,9 +87,8 @@ def fwhm_by_bins(values, axis_mm, baseline="min", parabolic_peak=False):
         reconstructed profile sitting on a non-zero pedestal.
 
         ``'zero'`` uses ``max/2``, the textbook definition, valid only when
-        the background is genuinely zero. It reproduces the pre-0.4.0
-        behaviour of ``plots._compute_fwhm``; the two differ by roughly
-        ``background/peak`` and must never be mixed inside one table.
+        the background is genuinely zero. It differs from ``'min'`` by roughly
+        ``background/peak``; never mix the two inside one table.
 
     parabolic_peak : bool
         Take the maximum from a parabola through the peak sample and its two
@@ -262,7 +259,7 @@ def measure_point_source(image_2d, fov_mm, expected_xy=None, roi_mm=8.0):
         fwhm_y_fit = _sigma_to_fwhm(1.0 / np.sqrt(st**2 / sx**2 + ct**2 / sy**2))
         residual = roi.ravel() - _gaussian_2d((X.ravel(), Y.ravel()), *popt)
         rms = float(np.sqrt(np.mean(residual ** 2)))
-    except Exception as e:
+    except Exception:
         amp = bg = float('nan'); mu_x = cx0; mu_y = cy0
         sx = sy = theta = float('nan')
         fwhm_x_fit = fwhm_y_fit = float('nan')
@@ -306,7 +303,6 @@ def measure_dual_source(image_2d, fov_mm, expected_pair_xy,
       - peak-to-valley contrast along the line joining the two peaks
         (heuristic; see module docstring)
     """
-    mm = image_axes(image_2d, fov_mm)
     per_source = []
     for xy in expected_pair_xy:
         per_source.append(measure_point_source(

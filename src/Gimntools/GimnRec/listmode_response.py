@@ -8,7 +8,7 @@ from scipy.sparse import csr_matrix, vstack
 from scipy.spatial.transform import Rotation
 from scipy.stats import qmc
 
-from Gimntools.GimnRec.pseudo_simulator import _crystal_trace, detector_geometry
+from Gimntools.GimnRec.pseudo_simulator import crystal_trace, detector_geometry
 from Gimntools.GimnRec.reconstruction_backend import sparse_product
 from Gimntools.GimnRec.physical_response import pair_codes as detector_pair_codes, read_physical_pairs
 
@@ -51,9 +51,9 @@ def _optical_rays(first, second, first_heads, second_heads, heads, translations,
         if length == 0.:
             continue
         direction /= length
-        _, _, path_a = _crystal_trace(local_a, a.T @ direction, lower, upper, grid,
+        _, _, path_a = crystal_trace(local_a, a.T @ direction, lower, upper, grid,
                                       pitch, pixels, face, np.inf, False, segmented)
-        _, _, path_b = _crystal_trace(local_b, b.T @ -direction, lower, upper, grid,
+        _, _, path_b = crystal_trace(local_b, b.T @ -direction, lower, upper, grid,
                                       pitch, pixels, face, np.inf, False, segmented)
         # For fixed interaction points the photon directions and pre-hit
         # attenuation are constant along the line inside the bore. The
@@ -161,10 +161,10 @@ def prepare_listmode_response(rays, shape, spacing, center, acquisition, *, dete
                               progress=None, accelerator=None, physical_lut=None, describe=False,
                               energy_window=None):
     """Prepare the finite-pair projector and sensitivity for the requested voxel grid."""
-    from Gimntools.GimnRec.listmode import _ray_matrix, _volume_grid
+    from Gimntools.GimnRec.listmode import ray_matrix, volume_grid
 
-    grid_shape, spacing, _, corner = _volume_grid(shape, spacing, center)
-    trace = _ray_matrix if accelerator is None else accelerator.trace_lors
+    grid_shape, spacing, _, corner = volume_grid(shape, spacing, center)
+    trace = ray_matrix if accelerator is None else accelerator.trace_lors
     info = acquisition.metadata
     from_root = info["source"] == "root coincidences"
     petsys = from_root and info["format"] == "PETSYS"

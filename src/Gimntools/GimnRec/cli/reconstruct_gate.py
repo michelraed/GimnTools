@@ -8,7 +8,7 @@ interpolation (useful for crystalID data, which is otherwise very
 pixelated).
 
 The rotation/projection/slice axis is derived from
-detector_config['rotate_along'] (see Gimntools.GimnRec.utils._resolve_axes)
+detector_config['rotate_along'] (see Gimntools.GimnRec.utils.resolve_axes)
 — it is no longer hard-coded.
 
 Example:
@@ -30,6 +30,7 @@ import json
 import numpy as np
 
 from Gimntools.GimnRec.cli import rays_per_bin_arg
+from Gimntools.GimnRec.gate_input import GateOptions
 
 
 def build_parser():
@@ -48,23 +49,9 @@ def build_parser():
                    help="Optional JSON with the branch list; GATE defaults if omitted.")
 
     # Geometry / reading
+    GateOptions.add_arguments(p)
     p.add_argument("--n-gantry-angles", type=int, default=None,
                    help="Override rotation_angles. Default: use the detector_config value.")
-    p.add_argument("--gate-version", choices=["auto", "9", "10"], default=None,
-                   help="Branch naming of the Coincidences tree: GATE 9.x (globalPosX1, runID, ...) "
-                        "or GATE 10 (PostPosition_X1, RunID1, ...). Default: detector_config or auto-detect.")
-    p.add_argument("--coincidence-window-ns", type=float, default=None,
-                   help="For a GATE 10 singles tree: coincidence window in ns used to pair the singles.")
-    p.add_argument("--multiples-policy", choices=["TakeAllGoods", "RemoveMultiples"], default=None,
-                   help="For a GATE 10 singles tree: policy for windows with several pairs (default TakeAllGoods).")
-    p.add_argument("--min-transaxial-distance-mm", type=float, default=None,
-                   help="For a GATE 10 singles tree: reject pairs closer than this in the transaxial plane "
-                        "(opengate min_transaxial_distance).")
-    p.add_argument("--transaxial-plane", choices=["XY", "YZ", "XZ"], default=None)
-    p.add_argument("--start-angle-deg", type=float, default=None,
-                   help="Gantry angle of run 0 (run k is at this angle + k x step); default 0.")
-    p.add_argument("--gate-tree", default=None,
-                   help="Name of the coincidence tree (default: detector_config['gate_tree'] or 'Coincidences').")
     p.add_argument("--process-as", default=None,
                    help="Override detector_config['process_as'] "
                         "(CrystalID | GateGlobalPositions | GeneralGlobalPosition).")
@@ -155,7 +142,8 @@ def main(argv=None):
         import matplotlib
         matplotlib.use("Agg")
 
-    from Gimntools.GimnRec.utils import coincidence_to_lor, save_reconstructions
+    from Gimntools.GimnRec.utils import coincidence_to_lor
+    from Gimntools.GimnRec.volume_io import save_reconstructions
     from Gimntools.GimnRec.filters import (interpolate_distance, smooth_angular,
                                             ramLak, make_psf_kernel)
     from Gimntools.GimnRec.reconstructor import siddon_reconstructor
@@ -177,20 +165,7 @@ def main(argv=None):
         print(f"[WARNING] {w}")
     if args.process_as:
         detector_config["process_as"] = args.process_as
-    if args.gate_version:
-        detector_config["gate_version"] = args.gate_version
-    if args.gate_tree:
-        detector_config["gate_tree"] = args.gate_tree
-    if args.start_angle_deg is not None:
-        detector_config["gate_start_angle_deg"] = args.start_angle_deg
-    if args.coincidence_window_ns is not None:
-        detector_config["gate_coincidence_window_ns"] = args.coincidence_window_ns
-    if args.multiples_policy:
-        detector_config["gate_multiples_policy"] = args.multiples_policy
-    if args.min_transaxial_distance_mm is not None:
-        detector_config["gate_min_transaxial_distance_mm"] = args.min_transaxial_distance_mm
-    if args.transaxial_plane:
-        detector_config["gate_transaxial_plane"] = args.transaxial_plane
+    detector_config.update(GateOptions.overrides_from_args(args))
     if args.rotate_along:
         detector_config["rotate_along"] = args.rotate_along
     if args.n_gantry_angles is not None:
