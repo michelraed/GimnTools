@@ -11,10 +11,6 @@ from Gimntools.GimnRec.ui.qt.core import (
 
 
 
-# ===========================================================================
-#  Profiles (researcher / config / rsectors / calibration / experiment)
-# ===========================================================================
-
 class ProfilesPanel(QWidget):
     """CRUD for profiles stored in the local SQLite database.
 
@@ -118,7 +114,6 @@ class ProfilesPanel(QWidget):
             return
         f = self.fields
         fmt = str(p["fmt"]).strip().lower()
-        # restore the profile form fields
         f.var_name.set(p["name"]); f.var_pesq.set(p.get("pesquisador", ""))
         f.var_exp.set(p.get("experimento", "")); f.var_fmt.set(fmt)
         self.txt_notes.setPlainText(p.get("notes", "") or "")

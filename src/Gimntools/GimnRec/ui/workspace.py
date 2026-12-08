@@ -200,7 +200,7 @@ class Workspace:
         self._study_generation += 1
         self.sino = entry['sino']
         self.angles = entry['angles']
-        self.volume = None            # do not display a previous acquisition
+        self.volume = None
         self.recon_panel.current_recon = None
         self.recon_panel.set_psf_save_enabled(False)
         self.fov_mm = entry['fov_mm']

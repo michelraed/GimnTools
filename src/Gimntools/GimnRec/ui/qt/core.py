@@ -32,10 +32,6 @@ except Exception:   # pragma: no cover - matplotlib always ships colormaps
 END = "end"
 
 
-# ---------------------------------------------------------------------------
-#  Values
-# ---------------------------------------------------------------------------
-
 class Var:
     """Typed observable value with the subset of the Tk variable API we use."""
 
@@ -146,10 +142,6 @@ def bind(widget, var):
         raise TypeError(f"Cannot bind {type(widget).__name__}")
     return widget
 
-
-# ---------------------------------------------------------------------------
-#  Layout helpers
-# ---------------------------------------------------------------------------
 
 def hint(text, parent=None):
     label = QLabel(text, parent)
@@ -418,10 +410,6 @@ class SplitLayout(QHBoxLayout):
         self.addWidget(holder, stretch)
 
 
-# ---------------------------------------------------------------------------
-#  Dialog functions with the Tk call signatures used by the panels
-# ---------------------------------------------------------------------------
-
 def _parent(parent):
     return parent if isinstance(parent, QWidget) else QApplication.activeWindow()
 
@@ -518,10 +506,6 @@ def select_entries(parent, entries, *, title, prompt, hint_text=None):
     return tuple(entries[i] for i in rows) or None
 
 
-# ---------------------------------------------------------------------------
-#  Table with the Treeview calls used by the panels
-# ---------------------------------------------------------------------------
-
 class Table(QTreeWidget):
     selection_changed = Signal()
 
@@ -598,15 +582,11 @@ class Table(QTreeWidget):
         self.clearSelection()
         self._item(iid).setSelected(True)
 
-    def edit(self, index, trigger=None, event=None):   # restrict editing to editable columns
+    def edit(self, index, trigger=None, event=None):
         if index.column() not in self.editable:
             return False
         return super().edit(index, trigger, event) if trigger is not None else super().edit(index)
 
-
-# ---------------------------------------------------------------------------
-#  Plots
-# ---------------------------------------------------------------------------
 
 class ThemedCanvas(FigureCanvasQTAgg):
     def __init__(self, figure, theme, themed=True):

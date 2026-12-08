@@ -136,7 +136,6 @@ def geometric_norm_sinogram(detector_config, detectors_angles,
     if not pairs:
         raise ValueError("detectors_angles must contain at least two detectors")
 
-    # bin-centre grid of the sinogram
     r_c = (np.arange(n_dist) + 0.5) * (W / n_dist) - half_w
     a_c = np.deg2rad((np.arange(n_ang) + 0.5) * (180.0 / n_ang))
     Rg, Ag = np.meshgrid(r_c, a_c, indexing="ij")

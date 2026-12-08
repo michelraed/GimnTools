@@ -60,28 +60,23 @@ __all__ = [
     "process_file_v2",
     "geometric_norm_sinogram",
     "apply_norm_to_sinogram",
-    # grid, projectors and filters
     "resolve_image_grid",
     "siddon_forward_2d",
     "siddon_backward_2d",
     "make_fbp_filter",
     "butterworth_filter",
     "convolve_sino_1d",
-    # normalization and corrections
     "crystal_pair_coverage",
     "estimate_sinogram_cor",
-    # phantoms, simulation and list mode
     "make_phantom",
     "simulate_listmode",
     "load_listmode",
     "reconstruct_listmode",
-    # metrics and convergence
     "measure_point_source",
     "measure_dual_source",
     "fwhm_by_bins",
     "detect_source_regions",
     "convergence_series",
-    # input / output
     "save_sinogram",
     "load_sinogram",
     "export_dicom_series",
@@ -138,7 +133,7 @@ def __getattr__(name):
 
     module = importlib.import_module(module_name)
     value = getattr(module, attr)
-    globals()[name] = value  # cache for subsequent lookups
+    globals()[name] = value
     return value
 
 

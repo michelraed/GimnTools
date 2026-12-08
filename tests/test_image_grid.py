@@ -18,7 +18,6 @@ def check(label, cond):
     print(f"[{'PASS' if cond else 'FAIL'}] {label}")
 
 
-# ---- 1. grid resolution algebra ------------------------------------------
 check("fov+n_img -> voxel", resolve_image_grid(fov_mm=64.0, n_img=128)
       == (64.0, 128, 0.5))
 check("n_img+voxel -> fov", resolve_image_grid(n_img=128, voxel_mm=0.5)
@@ -45,7 +44,6 @@ with warnings.catch_warnings(record=True) as w:
           n == 233 and abs(v - 0.3) < 1e-12 and abs(f - 69.9) < 1e-9
           and len(w) == 1)
 
-# ---- 2. legacy call path is untouched ------------------------------------
 rng = np.random.default_rng(3)
 sino = rng.random((2, 128, 24))
 r_leg = siddon_reconstructor(sino, fov_mm=70.0, sino_range_mm=26.88,
@@ -61,7 +59,6 @@ r_forced = siddon_reconstructor(sino, fov_mm=70.0, sino_range_mm=26.88,
 check("legacy result reproducible with explicit rays_per_bin=1",
       np.array_equal(fbp_new, r_forced.fbp(angles)))
 
-# ---- 3. volume-driven modes ----------------------------------------------
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
     r_fine = siddon_reconstructor.for_volume(sino, n_img=256, voxel_mm=0.105,
@@ -82,7 +79,6 @@ check("MLEM returns the requested matrix", vol_m.shape == (2, 64, 64))
 check("FBP returns the requested matrix",
       r_coarse.fbp(angles).shape == (2, 64, 64))
 
-# ---- 4. sensitivity image has no holes on a fine grid ---------------------
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
     r_g = siddon_reconstructor(sino, fov_mm=26.88, sino_range_mm=26.88,
@@ -98,7 +94,6 @@ print(f"      zero-sensitivity voxels: K=1 -> {100*frac_gap:.2f}%, "
       f"K=auto({r_a.rays_per_bin}) -> {100*frac_ok:.2f}%")
 check("sub-rays remove the sensitivity holes", frac_ok < frac_gap)
 
-# ---- 5. parallel backprojection matches the serial one -------------------
 r_par = siddon_reconstructor(sino, fov_mm=26.88, sino_range_mm=26.88,
                              n_img=128, backproject_chunks=8, verbose=False)
 r_ser = siddon_reconstructor(sino, fov_mm=26.88, sino_range_mm=26.88,
@@ -108,7 +103,6 @@ b = r_ser._backproject(ones, np.deg2rad(angles))
 check("chunked backprojection == serial (float tol)",
       np.allclose(a, b, rtol=1e-12, atol=1e-12))
 
-# ---- 6. geometry() provenance dict ---------------------------------------
 g = r_coarse.geometry()
 check("geometry() reports voxel and bin sizes",
       set(["n_img", "voxel_mm", "fov_mm", "sino_bin_mm", "rays_per_bin"])

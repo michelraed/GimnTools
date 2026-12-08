@@ -36,10 +36,6 @@ from scipy.optimize import curve_fit
 from Gimntools.GimnRec.filters import FWHM_PER_SIGMA
 
 
-# ---------------------------------------------------------------------------
-#  Basic utilities
-# ---------------------------------------------------------------------------
-
 def _gaussian_2d(xy, amp, mu_x, mu_y, sigma_x, sigma_y, theta, bg):
     x, y = xy
     a = np.cos(theta)**2 / (2*sigma_x**2) + np.sin(theta)**2 / (2*sigma_y**2)
@@ -135,10 +131,6 @@ def fwhm_by_bins(values, axis_mm, baseline="min", parabolic_peak=False):
     return abs(rm - lm), (lm, rm)
 
 
-# ---------------------------------------------------------------------------
-#  ROIs: masks and NEMA metrics (square / circle / free contour)
-# ---------------------------------------------------------------------------
-
 def _nema_fwhm(profile, pixel_mm):
     """NEMA NU 4 style FWHM (parabolic peak, max/2) as (px, mm)."""
     axis = np.arange(len(profile)) * float(pixel_mm)
@@ -200,10 +192,6 @@ def roi_metrics(data, shape, geom, sp_v, sp_h):
     }
 
 
-# ---------------------------------------------------------------------------
-#  Single point source
-# ---------------------------------------------------------------------------
-
 def measure_point_source(image_2d, fov_mm, expected_xy=None, roi_mm=8.0):
     """
     Measure a single point source in the image.
@@ -225,7 +213,6 @@ def measure_point_source(image_2d, fov_mm, expected_xy=None, roi_mm=8.0):
     N = image_2d.shape[0]
     pixel_mm = fov_mm / N
 
-    # Locate the approximate maximum
     if expected_xy is None:
         iy, ix = np.unravel_index(np.argmax(image_2d), image_2d.shape)
     else:
@@ -233,7 +220,6 @@ def measure_point_source(image_2d, fov_mm, expected_xy=None, roi_mm=8.0):
         iy = int(np.argmin(np.abs(mm - expected_xy[1])))
     cx0, cy0 = mm[ix], mm[iy]
 
-    # ROI around it
     r_pix = int(np.ceil(roi_mm / pixel_mm))
     ymin, ymax = max(0, iy - r_pix), min(N, iy + r_pix + 1)
     xmin, xmax = max(0, ix - r_pix), min(N, ix + r_pix + 1)
@@ -241,7 +227,6 @@ def measure_point_source(image_2d, fov_mm, expected_xy=None, roi_mm=8.0):
     mm_x = mm[xmin:xmax]; mm_y = mm[ymin:ymax]
     X, Y = np.meshgrid(mm_x, mm_y)
 
-    # 2-D Gaussian fit
     amp0 = roi.max() - roi.min()
     bg0 = roi.min()
     p0 = [amp0, cx0, cy0, 1.5, 1.5, 0.0, bg0]
@@ -266,7 +251,6 @@ def measure_point_source(image_2d, fov_mm, expected_xy=None, roi_mm=8.0):
         sigma_xy = [float('nan')] * 7
         rms = float('nan')
 
-    # Bin-crossing FWHM (profiles through the fitted peak)
     iy_peak = int(np.argmin(np.abs(mm - mu_y)))
     ix_peak = int(np.argmin(np.abs(mm - mu_x)))
     fwhm_x_bins, _ = fwhm_by_bins(image_2d[iy_peak, :], mm)
@@ -289,10 +273,6 @@ def measure_point_source(image_2d, fov_mm, expected_xy=None, roi_mm=8.0):
     }
 
 
-# ---------------------------------------------------------------------------
-#  Two sources (e.g. dual-source phantom at +/-7.5 mm)
-# ---------------------------------------------------------------------------
-
 def measure_dual_source(image_2d, fov_mm, expected_pair_xy,
                          search_radius_mm=3.0):
     """
@@ -310,18 +290,15 @@ def measure_dual_source(image_2d, fov_mm, expected_pair_xy,
             roi_mm=max(search_radius_mm * 2, 4.0),
         ))
 
-    # Separation
     (x1, y1) = per_source[0]['peak_xy_mm']
     (x2, y2) = per_source[1]['peak_xy_mm']
     sep_measured = float(np.hypot(x2 - x1, y2 - y1))
     sep_expected = float(np.hypot(expected_pair_xy[1][0] - expected_pair_xy[0][0],
                                     expected_pair_xy[1][1] - expected_pair_xy[0][1]))
 
-    # Peak-to-valley contrast: profile along the line joining the sources
     n_samples = 200
     ts = np.linspace(0, 1, n_samples)
     xs = x1 + ts*(x2 - x1); ys = y1 + ts*(y2 - y1)
-    # simple bilinear interpolation
     N = image_2d.shape[0]
     pixel_mm = fov_mm / N
     ix_f = (xs + fov_mm/2) / pixel_mm - 0.5
@@ -352,10 +329,6 @@ def measure_dual_source(image_2d, fov_mm, expected_pair_xy,
     }
 
 
-# ---------------------------------------------------------------------------
-#  Three sources (capillaries)
-# ---------------------------------------------------------------------------
-
 def measure_triple_source(image_2d, fov_mm, expected_triplet_xy,
                             roi_mm=4.0):
     """
@@ -375,7 +348,6 @@ def measure_triple_source(image_2d, fov_mm, expected_triplet_xy,
     per_source = [measure_point_source(image_2d, fov_mm, expected_xy=xy,
                                          roi_mm=roi_mm)
                   for xy in expected_triplet_xy]
-    # Position errors
     pos_errors = []
     for ps, exp in zip(per_source, expected_triplet_xy):
         m = ps['peak_xy_mm']
@@ -401,17 +373,13 @@ def measure_triple_source(image_2d, fov_mm, expected_triplet_xy,
     }
 
 
-# ---------------------------------------------------------------------------
-#  Consolidated report
-# ---------------------------------------------------------------------------
-
 def print_metrics_report(metrics, label=""):
     """Print a human-readable report of the computed metrics."""
     print("\n" + "="*70)
     print(f"  QUALITY METRICS — {label}")
     print("="*70)
 
-    if 'fwhm_x_mm' in metrics:  # single source
+    if 'fwhm_x_mm' in metrics:
         m = metrics
         print(f"  Peak position    : ({m['peak_xy_mm'][0]:+.2f}, "
               f"{m['peak_xy_mm'][1]:+.2f}) mm")
@@ -467,7 +435,6 @@ def plot_metric_overview(image_2d, fov_mm, metrics, title="",
     axes[0].set_xlabel("x (mm)"); axes[0].set_ylabel("y (mm)")
     axes[0].set_title(title)
 
-    # mark positions
     if 'sources' in metrics:
         for s, exp in zip(metrics['sources'], metrics.get('expected_xy',
                           [s.get('expected_xy') for s in metrics['sources']])):
@@ -486,7 +453,6 @@ def plot_metric_overview(image_2d, fov_mm, metrics, title="",
         axes[0].plot(m[0], m[1], 'rx', ms=10, mew=1.5, label='measured')
         axes[0].legend(fontsize=9)
 
-    # Profiles through the first peak
     if 'sources' in metrics:
         m0 = metrics['sources'][0]['peak_xy_mm']
     else:

@@ -58,7 +58,6 @@ class MainWindow(QMainWindow, Workspace):
         timer.stop()
         timer.deleteLater()
 
-    # ---- chrome ---------------------------------------------------------
     def _build_chrome(self):
         central = QWidget()
         outer = QVBoxLayout(central)
@@ -187,7 +186,6 @@ class MainWindow(QMainWindow, Workspace):
             if name:
                 item.setIcon(icon(name, palette["text"]))
 
-    # ---- pages ----------------------------------------------------------
     def _build_pages(self):
         self.pages = {}
         section = None
@@ -231,7 +229,6 @@ class MainWindow(QMainWindow, Workspace):
         self.session.watch_notebook("ui.petsys_tab", self.petsys.notebook)
         self.session.watch_notebook("ui.pseudo_tab", self.pseudo_panel.notebook)
 
-    # ---- workspace UI hooks ---------------------------------------------
     def append_log(self, message):
         self.log_text.appendPlainText(message)
 

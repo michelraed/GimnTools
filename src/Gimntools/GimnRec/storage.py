@@ -36,7 +36,7 @@ def user_data_dir(app=APP_NAME):
         base = os.environ.get("APPDATA") or os.path.expanduser("~")
     elif sys.platform == "darwin":
         base = os.path.expanduser("~/Library/Application Support")
-    else:  # Linux / outros POSIX
+    else:
         base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
     d = os.path.join(base, app)
     os.makedirs(d, exist_ok=True)
@@ -131,7 +131,6 @@ class Store:
                 notes TEXT,
                 updated_at REAL)""")
 
-    # ---------------- settings (key/value) ----------------
     def get_setting(self, key, default=None):
         with self._conn() as c:
             r = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
@@ -162,7 +161,6 @@ class Store:
             c.executemany("INSERT OR REPLACE INTO settings(key, value) VALUES(?, ?)",
                           ((key, dumps(value)) for key, value in values.items()))
 
-    # ---------------- profiles ----------------
     def save_profile(self, name, *, pesquisador="", experimento="", fmt="petsys",
                      detector_config=None, rsectors=None, angles=None,
                      calibration=None, notes=""):

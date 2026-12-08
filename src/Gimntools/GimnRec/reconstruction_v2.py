@@ -35,14 +35,6 @@ from Gimntools.GimnRec.reconstructor import siddon_reconstructor
 from Gimntools.GimnRec.utils import coincidence_to_lor
 
 
-# ---------------------------------------------------------------------------
-#  Applying the corrections to the sinogram
-# ---------------------------------------------------------------------------
-
-# ---------------------------------------------------------------------------
-#  Main pipeline (replacement for the legacy process_file)
-# ---------------------------------------------------------------------------
-
 def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
                      calibration,
                      fwhm_mm=RECON_DEFAULTS["fwhm"], n_dist_out=128, angular_sigma=0.5,
@@ -131,7 +123,6 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
     print(f"{'='*70}")
     print(f"  Image FOV: {fov_mm:.1f} mm | sino range: {sino_range_mm:.2f} mm")
 
-    # 1) Optional override of the number of rotation angles
     cfg_local = dict(cfg)
     if rotation_angles_override is not None:
         cfg_local['rotation_angles'] = int(rotation_angles_override)
@@ -206,7 +197,6 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
     distances = np.linspace(-sino_range_mm/2 + sino_pixel/2,
                             sino_range_mm/2 - sino_pixel/2, n_dist_eff)
 
-    # 6) Stage plots
     if plot and save_intermediates:
         from Gimntools.GimnRec.plots import plot_stages_mm
         plot_stages_mm([

@@ -69,17 +69,17 @@ def test_empty_panel_renders_a_message_not_a_crash(panel):
 
 def test_three_row_sinogram_fbp_mlem_layout(panel):
     """The headline case: sinogram / FBP / MLEM stacked in three rows."""
-    _select(panel, 0)                       # the FBP entry
+    _select(panel, 0)
     panel._add_selected_as_columns()
     assert len(panel.columns) == 1
     assert len(panel._image_rows()) == 1
 
-    _select(panel, 1)                       # the MLEM entry
+    _select(panel, 1)
     panel._add_selected_as_row()
     assert len(panel._image_rows()) == 2
 
     srow = panel._add_row("sinogram")
-    panel._move_row(srow, -1)                          # sinogram to the top
+    panel._move_row(srow, -1)
     panel._move_row(srow, -1)
     assert panel.rows[0] is srow
 
@@ -104,7 +104,7 @@ def test_sinogram_row_follows_the_reconstruction_source(panel):
 
 def test_imported_volume_has_no_sinogram_and_says_so(panel):
     """An MHD import has source='MHD', which is not a sinogram: no panel."""
-    _select(panel, 2)                       # the external entry
+    _select(panel, 2)
     panel._add_selected_as_columns()
     srow = panel._add_row("sinogram")
     assert panel._sino_for(srow, panel.columns[0]) is None
@@ -154,7 +154,7 @@ def test_cell_vmin_overrides_the_row_default(panel):
     panel._add_selected_as_columns()
     row = panel._image_rows()[0]
     row["vmin"].set("0"); row["vmax"].set("2")
-    row["cells"][1]["vmax"].set("9")                   # override column 2 only
+    row["cells"][1]["vmax"].set("9")
     _axes(panel)
     clims = [ax.images[0].get_clim() for ax in panel.fig.axes if ax.images]
     assert (0.0, 2.0) in clims

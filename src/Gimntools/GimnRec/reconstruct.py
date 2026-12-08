@@ -145,7 +145,7 @@ def grid_kwargs(opts, fov_mm, sino_range_mm):
     elif mode == "voxel":
         kw["voxel_mm"] = voxel
     else:
-        kw.update(n_img=n_img, voxel_mm=voxel, fov_mm=None)   # FOV becomes n_img * voxel
+        kw.update(n_img=n_img, voxel_mm=voxel, fov_mm=None)
     return kw
 
 

@@ -7,9 +7,6 @@ import warnings
 import numpy as np
 
 
-# ---------------------------------------------------------------------------
-#  Subset construction (OSEM)
-# ---------------------------------------------------------------------------
 def build_subsets(n_ang, subsets_n, order="interleaved"):
     """Return a list of index-arrays partitioning range(n_ang) into subsets.
 
@@ -318,13 +315,11 @@ class siddon_reconstructor:
         self._accelerator = reconstruction_accelerator(backend)
         self._parallel_gpu = {}
 
-        # --- image grid: any two of (fov, n_img, voxel) ---
         self.fov_mm, self.n_img, self.img_pixel = resolve_image_grid(
             fov_mm=fov_mm, n_img=n_img, voxel_mm=voxel_mm, n_dist=self.n_dist)
-        self.voxel_mm = self.img_pixel                  # explicit alias (mm/px)
-        self.img_min = -self.fov_mm / 2.0               # lower-left corner
+        self.voxel_mm = self.img_pixel
+        self.img_min = -self.fov_mm / 2.0
 
-        # --- Range of the sinogram distances (may differ from the FOV) ---
         self.sino_range = (float(sino_range_mm) if sino_range_mm is not None
                            else self.fov_mm)
         sino_half = self.sino_range / 2.0
@@ -348,7 +343,6 @@ class siddon_reconstructor:
             raise ValueError("COR offsets must be finite")
         self.distances = bin_centres - self.cor_mm
 
-        # --- detector-bin sub-sampling ---
         self.oversampling = self.sino_pixel / self.img_pixel
         if rays_per_bin in (None, "auto"):
             k = int(ceil(self.oversampling - 1e-9))
@@ -397,7 +391,6 @@ class siddon_reconstructor:
                      f"({self.cor_mm/self.sino_pixel:+.3f} bins)"
                      if abs(self.cor_mm) > 0 else ""))
 
-    # -- convenience constructor: "reconstruct THIS volume" ------------------
     @classmethod
     def for_volume(cls, sinogram_3d, n_img=None, voxel_mm=None,
                    sino_range_mm=None, fov_mm=None, **kwargs):

@@ -37,10 +37,6 @@ SEG_CONFIG = {
 }
 
 
-# --------------------------------------------------------------------------
-#  Projector: adjointness and absolute accuracy
-# --------------------------------------------------------------------------
-
 @pytest.mark.parametrize("N,Nr,Nth,K", [(32, 24, 17, 1), (32, 24, 17, 3),
                                         (48, 32, 19, 5), (31, 25, 13, 4)])
 def test_projector_is_exactly_self_adjoint(N, Nr, Nth, K):
@@ -70,10 +66,6 @@ def test_projector_reproduces_analytic_chord_length():
         exact = 2 * np.sqrt(R ** 2 - d ** 2)
         assert abs(s[i].mean() - exact) < 0.005 * exact
 
-
-# --------------------------------------------------------------------------
-#  Ramp filter: the DC term must be zero
-# --------------------------------------------------------------------------
 
 @pytest.mark.parametrize("n", [8, 16, 32, 127, 128, 256])
 def test_ramlak_is_the_ideal_ramp(n):
@@ -118,10 +110,6 @@ def test_apodized_fbp_filters_are_valid_ramps():
         assert np.all(filt <= ramp + 1e-15)
     assert abs(hann_filter(n)[n // 2]) < 1e-12
 
-
-# --------------------------------------------------------------------------
-#  FBP: absolute normalization against an analytic phantom
-# --------------------------------------------------------------------------
 
 def _gaussian_blob_case(N=256, Nr=256, Nth=180, fov=40.0, sigma=2.0):
     px, bw = fov / N, fov / Nr
@@ -190,10 +178,6 @@ def test_fbp_legacy_scale_reproduces_the_old_constant():
     assert np.allclose(old, new * (rec.img_pixel / rec.sino_pixel))
 
 
-# --------------------------------------------------------------------------
-#  Radial resampling: the physical span must be preserved
-# --------------------------------------------------------------------------
-
 def test_interpolate_distance_preserves_the_radial_scale():
     """A delta at the outermost measured bin must stay at its true radius."""
     R, Nr, n_out = 26.88, 15, 128
@@ -253,10 +237,6 @@ def test_conservative_count_rebin_has_no_ring_lobes_and_preserves_counts():
     assert np.all(np.diff(support) == 1)
 
 
-# --------------------------------------------------------------------------
-#  Angular smoothing: the 180-degree wrap must mirror the radial axis
-# --------------------------------------------------------------------------
-
 def test_smooth_angular_uses_the_parallel_beam_extension():
     """The angular axis continues as s(r, theta + 180) = s(-r, theta).
 
@@ -294,10 +274,6 @@ def test_smooth_angular_zero_sigma_is_a_no_op():
     s = np.random.default_rng(2).random((1, 9, 12))
     assert np.array_equal(smooth_angular(s, 0.0), s)
 
-
-# --------------------------------------------------------------------------
-#  Sinogram coordinates
-# --------------------------------------------------------------------------
 
 @pytest.mark.parametrize("phi_deg", [0.0, 30.0, 89.999, 90.0, 120.0, 179.5])
 def test_global_to_sinogram_round_trip(phi_deg):
@@ -362,10 +338,6 @@ def test_slice_index_never_goes_out_of_range():
     s.fill_sino(0.0, 90.0, -1)
     assert s.sinogram.sum() == 0
 
-
-# --------------------------------------------------------------------------
-#  EM system model consistency
-# --------------------------------------------------------------------------
 
 def test_psf_convolution_adjoint_is_exact_for_any_kernel():
     rng = np.random.default_rng(3)

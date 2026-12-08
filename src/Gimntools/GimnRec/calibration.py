@@ -89,10 +89,6 @@ import numpy as np
 from scipy.optimize import least_squares
 
 
-# ---------------------------------------------------------------------------
-#  Model: predicted centroid as a function of the parameters
-# ---------------------------------------------------------------------------
-
 def predict_centroid(angles_rad, sources_xy, intensities,
                      dx_cor, dy_cor, phi_offset_rad, b_const,
                      delta_sources_xy=None):
@@ -129,7 +125,6 @@ def predict_centroid(angles_rad, sources_xy, intensities,
     eff_angles = angles_rad + phi_offset_rad
     cos_a = np.cos(eff_angles); sin_a = np.sin(eff_angles)
 
-    # Intensity-weighted source centroid
     Sx_w = sum(I * (s[0] + d[0]) for I, s, d in
                zip(intensities, sources_xy, delta_sources_xy)) / I_total
     Sy_w = sum(I * (s[1] + d[1]) for I, s, d in
@@ -137,10 +132,6 @@ def predict_centroid(angles_rad, sources_xy, intensities,
 
     return Sx_w * cos_a + Sy_w * sin_a + dx_cor * cos_a + dy_cor * sin_a + b_const
 
-
-# ---------------------------------------------------------------------------
-#  Extraction of the measured centroid per angle
-# ---------------------------------------------------------------------------
 
 def centroid_per_angle(sino_2d, distances):
     """Radial centroid (mm) of each angular column of a 2-D sinogram."""
@@ -153,11 +144,6 @@ def centroid_per_angle(sino_2d, distances):
             out[th] = (distances * col).sum() / s
     return out
 
-
-# ---------------------------------------------------------------------------
-#  Building the calibration sinograms
-#  (depends on pipeline functions — passed in as callables)
-# ---------------------------------------------------------------------------
 
 def build_calibration_sinogram(file_path, bg_file, detector_config,
                                 detectors_angles, parameters, rsectors,
@@ -203,10 +189,6 @@ def build_calibration_sinogram(file_path, bg_file, detector_config,
     return sino_2d, distances, angles_deg, (z0, z1 - 1)
 
 
-# ---------------------------------------------------------------------------
-#  Joint fit over multiple files
-# ---------------------------------------------------------------------------
-
 def joint_calibration(file_specs, bg_file, detector_config,
                        detectors_angles, parameters, rsectors,
                        coincidence_to_lor_fn,
@@ -248,7 +230,6 @@ def joint_calibration(file_specs, bg_file, detector_config,
     report : dict
         Observed/predicted/residual data per file, for plotting and audit.
     """
-    # 1) Build all the sinograms
     obs_per_file = []
     for spec in file_specs:
         if not os.path.exists(spec['path']):
@@ -301,7 +282,6 @@ def joint_calibration(file_specs, bg_file, detector_config,
             "your PETSYS hardware, not the GATE defaults."
         )
 
-    # 2) Parameterization of the optimization vector
     # x = [dx_cor, dy_cor, phi_off_deg, b_const, dSx_0, dSy_0, dSx_1, dSy_1, ...]
     n_sources_total = sum(len(o['spec']['sources']) for o in obs_per_file)
 
@@ -309,7 +289,6 @@ def joint_calibration(file_specs, bg_file, detector_config,
     if fit_source_corrections:
         x0 += [0.0] * (2 * n_sources_total)
 
-    # Mapping: for each file, the indices of its deltas in the x vector
     src_idx_start = []
     cursor = 4
     for o in obs_per_file:
@@ -320,7 +299,6 @@ def joint_calibration(file_specs, bg_file, detector_config,
         else:
             src_idx_start.append(None)
 
-    # 3) Residual function (priors act as regularization terms)
     def residuals(x):
         dx_cor, dy_cor = x[0], x[1]
         phi_off_rad = np.deg2rad(x[2])
@@ -347,21 +325,15 @@ def joint_calibration(file_specs, bg_file, detector_config,
             r = (o['centroids'] - c_pred)
             res.extend(r[o['valid']].tolist())
 
-        # Priors (Tikhonov-style)
-        # dx_cor, dy_cor
         res.append(x[0] / sigma_cor_prior)
         res.append(x[1] / sigma_cor_prior)
-        # phi_off
         res.append(x[2] / sigma_phi_prior_deg)
-        # b_const (no strong prior; left free)
-        # source deltas
         if fit_source_corrections:
             for i in range(4, len(x)):
                 res.append(x[i] / sigma_pos_prior)
 
         return np.asarray(res)
 
-    # 4) Optimization
     # GimnToolsV2 FIX: use 'trf' (trust-region) instead of 'lm'. MINPACK's
     # Levenberg-Marquardt REQUIRES n_residuals >= n_variables and crashes
     # otherwise. Since b_const has no prior, with sparse data (few angles
@@ -372,7 +344,6 @@ def joint_calibration(file_specs, bg_file, detector_config,
     sol = least_squares(residuals, x0, method='trf', max_nfev=10000)
     x_hat = sol.x
 
-    # 5) Uncertainty estimate via the Gaussian approximation (J^T J)^-1
     try:
         J = sol.jac
         cov = np.linalg.pinv(J.T @ J) * (sol.cost * 2.0 /
@@ -381,7 +352,6 @@ def joint_calibration(file_specs, bg_file, detector_config,
     except Exception:
         sigmas = np.full_like(x_hat, np.nan)
 
-    # 6) Decode the estimated parameters
     params = {
         'dx_cor_mm':     float(x_hat[0]),
         'dy_cor_mm':     float(x_hat[1]),
@@ -431,7 +401,6 @@ def joint_calibration(file_specs, bg_file, detector_config,
                 'corrections': corr_list,
             })
 
-    # 7) Build the report with predictions and residuals
     report = {'files': []}
     for o, src_start in zip(obs_per_file, src_idx_start):
         if src_start is not None:
@@ -490,14 +459,6 @@ def joint_calibration(file_specs, bg_file, detector_config,
     return params, report
 
 
-# ---------------------------------------------------------------------------
-#  Report visualization
-# ---------------------------------------------------------------------------
-
-# ---------------------------------------------------------------------------
-#  Persistence
-# ---------------------------------------------------------------------------
-
 def save_calibration(params, path):
     """Save parameters as JSON. Can be loaded later to apply the
     corrections in the reconstruction pipeline."""
@@ -527,7 +488,3 @@ def load_calibration(path):
             raise ValueError(f"{path}: calibration {k} must be a finite number")
     return cal
 
-
-# ---------------------------------------------------------------------------
-#  Characterization of the flood phantom (NOT used for normalization)
-# ---------------------------------------------------------------------------

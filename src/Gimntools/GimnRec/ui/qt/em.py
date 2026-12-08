@@ -441,7 +441,7 @@ class ConvergencePanel(QWidget):
                     self.selected_source):
             var.trace_add("write", self.redraw)
 
-    def showEvent(self, event):   # refresh the acquisition list whenever the page is shown
+    def showEvent(self, event):
         super().showEvent(event)
         self.refresh()
 

@@ -55,18 +55,15 @@ class Sinogramer:
         self.system_conf = system_conf
         self.matrix = matrix
 
-        #print(system_conf)
-
         if self.system_conf['crystal_type'] == "monolithic":
             self.sinogram = np.zeros(matrix)
         elif self.system_conf['crystal_type'] == "segmented":
             n_angles    = int(((2 * system_conf['sipm_pixel_n'][0]) - 1) *self.system_conf['rotation_angles'])
             
-            n_distances = int((2*system_conf['sipm_pixel_n'][0])-1)#*system_conf['detNum']/2 #int((2*system_conf['sipm_pixel_n'][0])-1*)
+            n_distances = int((2*system_conf['sipm_pixel_n'][0])-1)
             n_slices    = int((2 * system_conf['sipm_pixel_n'][1]) - 1)
 
             self.matrix = np.asarray([int(n_slices),int(n_distances),int(n_angles)])
-            #print(self.matrix)
             self.sinogram = np.zeros(self.matrix)
 
     def get_sinogram(self):

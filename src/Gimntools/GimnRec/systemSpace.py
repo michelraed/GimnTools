@@ -24,8 +24,8 @@ class SiPM:
         self.rows = rows
         self.PichX = PichX
         self.PichY = PichY
-        self.positionsX = [0.0] * cols  # List to store X positions.
-        self.positionsY = [0.0] * rows  # List to store Y positions.
+        self.positionsX = [0.0] * cols
+        self.positionsY = [0.0] * rows
         self.initialize()
     
 
@@ -82,17 +82,11 @@ class systemSpace(Sinogramer,SiPM):
     allowing for calculations of event positions in both local and global reference frames.
     """
     anguru = 0
-    # Dictionary that will store 'detector-name': rotationFunction
     detectors = {}
-    # Dictionary that will store the detector name and the position in angles of each detector on the bore
     detector_parameters = {}
 
-    # The gantry starts with no rotation, but it can be changed using rotateGantry() function
     gantry_rotation = 0.0
-    # Defines the axis along which the rotation will occur
     rotate_along = None
-
-    # Defines the rotation point of our system
 
     def __init__(self, detector_angles: dict, rotate_along: str, detector_parameters: dict, first_rotation :str = "z"):
         """
@@ -111,18 +105,12 @@ class systemSpace(Sinogramer,SiPM):
         self.detector_parameters = detector_parameters
         self.first_rotation = str(first_rotation).lower()
 
-        # GimnToolsV2 FIX: `detectors` and `gantry_rotation` were CLASS
-        # attributes (mutable, shared by ALL instances). Instantiating
-        # systemSpace twice (e.g. PETSYS and then GATE) left stale entries
-        # from the first in the second. They are now instance attributes.
         self.detectors = {}
         self.gantry_rotation = 0.0
         self.anguru = 0.0
 
-        # This is where the rotations (and their definitions) happen.
         for detector_name, angle in detector_angles.items():
             self.detectors[detector_name] = R.from_euler(first_rotation, angle, degrees=True)
-            #print(f"Creating detector: {detector_name} at the angle of {angle}")
         self.global_rot = R.from_euler(self.rotate_along, self.gantry_rotation, degrees=True)
         
 
@@ -170,14 +158,9 @@ class systemSpace(Sinogramer,SiPM):
         @param rotation The angle to rotate the gantry by.
         """
         self.gantry_rotation += rotation
-        # GimnToolsV2 FIX: use self.rotate_along instead of a hard-coded 'y'.
-        # Before: R.from_euler('y', ...) ignored the configured axis, which
-        # made the gantry rotation inconsistent with global_to_sinogram
-        # whenever rotate_along != 'y' (e.g. GATE with rotate_along='z').
         self.global_rot = R.from_euler(self.rotate_along, self.gantry_rotation,
                                        degrees=True)
 
 
     def rotateBy(self, rotation: float):
-        # GimnToolsV2 FIX: same as rotateGantry — honours self.rotate_along.
         self.global_rot = R.from_euler(self.rotate_along, rotation, degrees=True)

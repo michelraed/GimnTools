@@ -22,10 +22,6 @@ import json
 import numpy as np
 
 
-# ---------------------------------------------------------------------------
-#  Angle + rsectors generator (same as used in the notebooks)
-# ---------------------------------------------------------------------------
-
 def generate_rsector_angle(n_detectors):
     """Generate equally spaced detectors over [0, 360).
 
@@ -49,10 +45,6 @@ def generate_rsector_angle(n_detectors):
         rsectors[i] = name
     return detectors_angles, rsectors
 
-
-# ---------------------------------------------------------------------------
-#  Default parameters per format
-# ---------------------------------------------------------------------------
 
 PETSYS_DEFAULT_PARAMETERS = [
     "SiPMPosX_1", "SiPMPosY_1", "SiPMPosX_2", "SiPMPosY_2",
@@ -81,14 +73,9 @@ def get_default_parameters(data_format):
         raise ValueError(f"unknown data_format: {data_format!r}")
 
 
-# ---------------------------------------------------------------------------
-#  Detector config — load / save / validate
-# ---------------------------------------------------------------------------
-
 # Fields that must be numpy arrays in detector_config (JSON gives lists)
 _DETECTOR_ARRAY_FIELDS = ['crystal_size', 'sipm_pitch', 'sipm_pixel_n']
 
-# Required fields per format
 _REQUIRED_PETSYS = {
     'data_from', 'pla_thickness', 'radius', 'crystal_size',
     'sipm_pitch', 'sipm_pixel_n', 'crystal_type', 'rotation_angles',
@@ -229,10 +216,6 @@ def require_valid_detector_config(cfg, data_format):
     return cfg
 
 
-# ---------------------------------------------------------------------------
-#  Detectors angles + rsectors — load
-# ---------------------------------------------------------------------------
-
 def load_detectors_angles(json_path):
     """
     Read a {detector_name: angle_degrees} dict from JSON.
@@ -259,7 +242,3 @@ def load_rsectors(json_path):
             out[k] = v
     return out
 
-
-# ---------------------------------------------------------------------------
-#  Specs (calibration / measurement) — load
-# ---------------------------------------------------------------------------

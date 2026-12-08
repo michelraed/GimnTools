@@ -48,7 +48,6 @@ def build_parser():
     p.add_argument("--parameters", default=None,
                    help="Optional JSON with the branch list; GATE defaults if omitted.")
 
-    # Geometry / reading
     GateOptions.add_arguments(p)
     p.add_argument("--n-gantry-angles", type=int, default=None,
                    help="Override rotation_angles. Default: use the detector_config value.")
@@ -65,7 +64,6 @@ def build_parser():
                    help="Sinogram dimensions for the global process_as modes (Z,Nr,Ntheta "
                         "are recomputed internally for segmented).")
 
-    # Sinogram processing
     p.add_argument("--sino-threads", type=int, default=0,
                    help="Geometry workers for building the GATE sinogram (0 = automatic).")
     p.add_argument("--interpolate", action="store_true",
@@ -76,7 +74,6 @@ def build_parser():
                         "(valid only for an object centred on the axis) and "
                         "use it. Overrides --cor-mm.")
 
-    # Reconstruction
     add_recon_arguments(p)
     p.add_argument("--geom-norm", action="store_true",
                    help="Apply the geometric sensitivity normalization "
@@ -85,7 +82,6 @@ def build_parser():
                         "README.md. EM methods receive it as norm_sino; "
                         "FBP pre-divides the sinogram.")
 
-    # Output
     p.add_argument("--output-dir", default="./outputs_reconstrucao_gate")
     p.add_argument("--save-format", choices=["mhd", "nrrd", "none"], default="mhd")
     p.add_argument("--no-plots", action="store_true")
@@ -131,7 +127,6 @@ def main(argv=None):
     if args.n_gantry_angles is not None:
         detector_config["rotation_angles"] = args.n_gantry_angles
 
-    # Ensure NumPy arrays in the fields that need them
     for k in ("crystal_size", "sipm_pitch", "sipm_pixel_n"):
         if isinstance(detector_config.get(k), list):
             detector_config[k] = np.asarray(detector_config[k])
@@ -223,8 +218,6 @@ def main(argv=None):
               f"({cor_mm/(sino_range_mm/n_dist):+.3f} bins)")
 
     # Radial detector-response kernel (part of the system model H).
-    # NOTE (0.4.0): --use-psf and --fwhm-mm were previously parsed and then
-    # silently ignored in this CLI; psf_kernel was never passed to mlem/osem.
     psf_k = None
     if args.use_psf:
         psf_k = make_psf_kernel(args.fwhm_mm, sino_range_mm / n_dist)

@@ -49,10 +49,6 @@ def _radios(var, options, command=None, horizontal=False):
     return holder
 
 
-# ===========================================================================
-#  NEMA tab: FWHM analysis (NEMA NU 4-2008) with ROIs
-# ===========================================================================
-
 class NemaPanel(QWidget):
     """Multi-image FWHM analyzer (NEMA NU 4-2008).
 
@@ -164,7 +160,6 @@ class NemaPanel(QWidget):
         right.addWidget(results)
         self.plot.empty(self.EMPTY)
 
-    # ---------- images ----------
     def cur_image(self):
         return self.images[self.cur] if 0 <= self.cur < len(self.images) else None
 
@@ -181,7 +176,7 @@ class NemaPanel(QWidget):
             self.img_tree.selection_set(str(self.cur))
         self.img_tree.blockSignals(False)
         if self.cur < 0 and self.images:
-            self.img_tree.selection_set("0")   # show the first image right away
+            self.img_tree.selection_set("0")
 
     def _add_mhd(self):
         paths = self.app.session.choose(
@@ -247,7 +242,6 @@ class NemaPanel(QWidget):
         self.stats_text.clear()
         self.update_image(); self.refresh_table()
 
-    # ---------- views ----------
     def get_current_view(self):
         im = self.cur_image()
         if im is None:
@@ -315,7 +309,6 @@ class NemaPanel(QWidget):
                                      0), self.max_slice())
         self.update_image()
 
-    # ---------- ROI geometry ----------
     @staticmethod
     def _center(shape, geom):
         if shape == "square":
@@ -348,7 +341,6 @@ class NemaPanel(QWidget):
                          edgecolor=color, facecolor='none', linestyle=ls))
 
     def create_temp_patch(self, shape, geom):
-        # redraw the base image and overlay the temporary patch (dashed cyan)
         self.update_image()
         self._add_patch(self.ax, shape, geom, 'cyan', ls='--')
         self.canvas.draw_idle()
@@ -397,7 +389,6 @@ class NemaPanel(QWidget):
             self._draw_ruler()
             self.canvas.draw_idle()
 
-    # ---------- interaction ----------
     def on_click(self, event):
         if self.ax is None or event.inaxes != self.ax or self.cur_image() is None:
             return
@@ -480,7 +471,6 @@ class NemaPanel(QWidget):
         elif mode == "free" and len(self._free_pts) >= 3:
             self._make_pending("free", {"points": list(self._free_pts)})
 
-    # ---------- metrics / table ----------
     def _make_pending(self, shape, geom):
         data, (sp_v, sp_h) = self.get_current_view()
         m = roi_metrics(data, shape, geom, sp_v, sp_h)
@@ -522,7 +512,7 @@ class NemaPanel(QWidget):
             return
         import copy as _copy
         roi = _copy.deepcopy(im["rois"][self.selected_roi])
-        self._translate(roi["shape"], roi["geom"], 6, 6)   # offset the copy
+        self._translate(roi["shape"], roi["geom"], 6, 6)
         self._recompute_into(roi)
         im["rois"].append(roi)
         self.selected_roi = len(im["rois"]) - 1
@@ -551,7 +541,6 @@ class NemaPanel(QWidget):
             self.tree.insert(values=(i + 1, roi["shape"], m["FWHM_X_mm"],
                              m["FWHM_Y_mm"], m["Max"], m["Mean"], m["Std"]))
 
-    # ---------- export ----------
     def _rois_dataframe(self, im):
         import pandas as pd
         rows = []

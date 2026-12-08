@@ -53,7 +53,7 @@ def test_hard_cutoff_window_touches_zero_at_fc(window):
     f = np.abs(np.fft.fftfreq(size))
     flt = make_fbp_filter(window, cutoff=cutoff, hard_cutoff=True)(size)
     fc = 0.5 * cutoff
-    i = np.argmin(np.abs(f - fc))                  # closest bin below/at f_c
+    i = np.argmin(np.abs(f - fc))
     expected_w = {"ramp": 1.0, "cosine": 0.0, "hann": 0.0,
                   "hamming": 0.08, "shepp-logan": float(np.sinc(0.5))}[window]
     assert flt[i] / f[i] == pytest.approx(expected_w, abs=2e-3)
@@ -118,10 +118,6 @@ def test_invalid_arguments():
     with pytest.raises(ValueError):
         resolve_pad_length(100, 2, "quadruple")
 
-
-# --------------------------------------------------------------------------
-#  zero-padding procedure
-# --------------------------------------------------------------------------
 
 @pytest.mark.parametrize("n,factor,expected", [
     (100, 1, 100), (100, 2, 256), (100, 4, 512),

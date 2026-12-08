@@ -34,10 +34,6 @@ __all__ = [
 ]
 
 
-###############################################################################
-#  RECONSTRUCTION FILTERS
-###############################################################################
-
 def ramLak(size):
     """Ram-Lak (pure ramp) filter, ``|f|`` in cycles/bin, DFT ordering.
 
@@ -200,10 +196,10 @@ def make_fbp_filter(window="ramp", cutoff=1.0, order=5, hard_cutoff=True):
             w = 0.5 * (1.0 + np.cos(np.pi * u))
         elif window == "hamming":
             w = 0.54 + 0.46 * np.cos(np.pi * u)
-        else:  # shepp-logan
+        else:
             w = np.sinc(0.5 * u)
         out = f * w
-        out[f > fc] = 0.0          # support limited to |f| <= f_c
+        out[f > fc] = 0.0
         return out
 
     factory.__name__ = f"fbp_filter[{window},cutoff={cutoff:g}]"
@@ -305,10 +301,6 @@ def apply_filter_to_sinogram(ftype, sino, pad_factor=2, pad_mode="pow2"):
         out[:, a] = np.real(fft.ifft(fft.fft(buf) * flt))[:n]
     return out
 
-
-###############################################################################
-#  PSF / INTERPOLATION / SMOOTHING
-###############################################################################
 
 #: FWHM of a Gaussian in units of its sigma, 2 sqrt(2 ln 2).
 FWHM_PER_SIGMA = 2.0 * np.sqrt(2.0 * np.log(2.0))

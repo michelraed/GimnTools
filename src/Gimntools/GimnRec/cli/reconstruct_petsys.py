@@ -30,7 +30,6 @@ def build_parser():
         prog="reconstruct_petsys",
         description="PET reconstruction for PETSYS data (with calibrated corrections).",
     )
-    # Required inputs
     p.add_argument("--measurement", required=True, help="Measurement ROOT file.")
     p.add_argument("--background", required=True,
                    help="Background ROOT file; retained as an additive count model.")
@@ -49,7 +48,6 @@ def build_parser():
                    help="Optional JSON with the branch list; "
                         "PETSYS defaults if omitted.")
 
-    # Reconstruction
     p.add_argument("--n-gantry-angles", type=int, default=None,
                    help="Override rotation_angles (12 or 24). "
                         "Default: use the detector_config value.")
@@ -63,13 +61,11 @@ def build_parser():
                         "(default; retained for command-line compatibility).")
     p.set_defaults(interpolate=False)
 
-    # Image grid (volume-driven reconstruction) and reconstruction options
     add_recon_arguments(p, osem_subsets=5)
     p.add_argument("--no-coverage", action="store_true",
                    help="Treat every sinogram bin as measured in MLEM/OSEM (GimnTools 2.1.0 behaviour). "
                         "By default bins no crystal pair reaches get zero sensitivity.")
 
-    # Output
     p.add_argument("--output-dir", default="./outputs_reconstrucao")
     p.add_argument("--save-format", choices=["mhd", "nrrd", "none"], default="mhd",
                    help="Volume export format (or 'none').")

@@ -25,7 +25,7 @@ def edge_width(img, pix_mm):
     """10-90 % rise distance across the disk edge, along a central row."""
     prof = img[img.shape[0] // 2]
     c = len(prof) // 2
-    half = prof[c:]                                  # centre -> outside
+    half = prof[c:]
     lo, hi = 0.1 * AMP, 0.9 * AMP
 
     def cross(level):

@@ -68,7 +68,6 @@ def siddon_segments(x1, y1, x2, y2, N, pixel_size, grid_min, rows, cols, lens):
     if a_min >= a_max - eps:
         return 0
 
-    # Starting pixel
     xs = x1 + (a_min + eps) * Dx
     ys = y1 + (a_min + eps) * Dy
     ix = int((xs - grid_min) / pixel_size)
@@ -76,7 +75,6 @@ def siddon_segments(x1, y1, x2, y2, N, pixel_size, grid_min, rows, cols, lens):
     ix = 0 if ix < 0 else (N - 1 if ix >= N else ix)
     iy = 0 if iy < 0 else (N - 1 if iy >= N else iy)
 
-    # Step direction and delta-alpha
     if Dx > eps:
         ix_step = 1; da_x = pixel_size / Dx
         a_next_x = (grid_min + (ix+1)*pixel_size - x1) / Dx
@@ -95,7 +93,6 @@ def siddon_segments(x1, y1, x2, y2, N, pixel_size, grid_min, rows, cols, lens):
     else:
         iy_step = 0; da_y = 1e30; a_next_y = 1e30
 
-    # Stepping
     a_cur = a_min; cnt = 0
     for _ in range(max_n):
         if a_cur >= a_max - eps:
@@ -154,7 +151,7 @@ def siddon_forward_2d(image, angles_rad, distances, N, pixel_size, grid_min,
     """
     Nr = distances.shape[0]; Nth = angles_rad.shape[0]
     sino = np.zeros((Nr, Nth), dtype=np.float64)
-    L = N * pixel_size  # ray extent
+    L = N * pixel_size
     K = rays_per_bin if rays_per_bin > 1 else 1
     inv_K = 1.0 / K
 
@@ -165,7 +162,6 @@ def siddon_forward_2d(image, angles_rad, distances, N, pixel_size, grid_min,
             acc = 0.0
             for k in range(K):
                 r = r0 + sub_offset(k, K, bin_width)
-                # Point on the LOR + direction
                 px = r * cos_t; py = r * sin_t
                 dx = -sin_t; dy = cos_t
                 x1 = px - L*dx; y1 = py - L*dy

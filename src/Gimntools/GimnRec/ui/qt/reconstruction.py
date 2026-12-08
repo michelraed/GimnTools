@@ -427,7 +427,6 @@ class ReconstructionPanel(QWidget):
         self.var_sino.trace_add("write", self._sync_cor_from_sino)
         self._show_method_options()
 
-    # ---- visibility -----------------------------------------------------
     def _show_method_options(self):
         fbp = self.v["method"].get() == "fbp"
         self.em_box.setVisible(not fbp)
@@ -446,7 +445,6 @@ class ReconstructionPanel(QWidget):
         from Gimntools.GimnRec.ui.qt.analytical import open_generator
         open_generator(self)
 
-    # ---- lists (called from the workspace) ------------------------------
     def refresh_sino_list(self, select=None):
         names = [s["name"] for s in self.app.sinograms]
         current = self.var_sino.get()
@@ -527,7 +525,6 @@ class ReconstructionPanel(QWidget):
             txt += ", −3 dB point"
         self.lbl_cutoff.setText(txt)
 
-    # ---- jobs ------------------------------------------------------------
     def _recon_async(self):
         name = self.var_sino.get() or (self.app.sinograms[-1]["name"] if self.app.sinograms else "")
         if not name:

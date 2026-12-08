@@ -38,7 +38,6 @@ r = siddon_reconstructor(np.zeros((1, 32, 20)), fov_mm=32.0,
 angles = (np.arange(20) + 0.5) * 9.0
 ang = np.deg2rad(angles)
 
-# ---- 1. C alone is an exact adjoint pair for every kernel shape -----------
 s1 = rng.random((32, 20))
 s2 = rng.random((32, 20))
 KERNELS = {
@@ -54,7 +53,6 @@ for name, k in KERNELS.items():
     b = float(np.sum(s1 * convolve_sino_1d_adj(s2, k)))
     check(f"C^T exact — {name}", abs(a - b) <= 1e-12 * abs(a))
 
-# ---- 2. full operator (C.A) adjointness, including sub-rays ---------------
 x = rng.random((64, 64))
 y = rng.random((32, 20))
 for name, k in KERNELS.items():
@@ -65,7 +63,6 @@ for name, k in KERNELS.items():
     check(f"<C A x, y> == <x, A^T C^T y> — {name}",
           abs(a - b) <= 1e-10 * abs(a))
 
-# ---- 3. the default kernel path is bit-identical to the old code ----------
 k = make_psf_kernel(3.0, r.sino_pixel)
 old = np.stack([np.convolve(s1[:, t], k, mode="same") for t in range(20)],
                axis=1)
@@ -74,14 +71,12 @@ check("forward C bit-identical to the pre-0.4.0 implementation",
 check("adjoint C bit-identical for the symmetric odd default",
       np.array_equal(old, convolve_sino_1d_adj(s1, k)))
 
-# ---- 4. kernel longer than the radial axis is rejected, not silently cropped
 try:
     convolve_sino_1d(s1, np.ones(64) / 64)
     check("over-long kernel rejected", False)
 except ValueError:
     check("over-long kernel rejected", True)
 
-# ---- 5. regularization naming --------------------------------------------
 sino = rng.random((1, 32, 20))
 rr = siddon_reconstructor(sino, fov_mm=32.0, sino_range_mm=32.0,
                           n_img=64, verbose=False)
@@ -117,7 +112,6 @@ check("REGULARIZATION_NOTE reaches the public docstring",
       and "NOT part of the system model" in
       (siddon_reconstructor.mlem.__doc__ or ""))
 
-# ---- 6. the two mechanisms remain independent ----------------------------
 # psf_kernel must appear in the sensitivity image; regularization must not.
 sens_psf = rr._backproject(np.ones((32, 20)), ang, k)
 sens_no = rr._backproject(np.ones((32, 20)), ang, None)
