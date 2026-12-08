@@ -327,9 +327,7 @@ reconstruction settings, and the last folder for each type of import or
 export in the SQLite database. Set `GIMNTOOLS_DB` to the path of an existing
 database to share it across installations.
 
-> **Deprecated:** the Tk interface (`gimntools_tk`, module
-> `Gimntools.GimnRec.ui.app`) is frozen, receives no fixes and will be
-> removed in GimnTools 3.0. The former VTK-over-Tk launcher has been removed.
+> **Removed:** the deprecated Tk interface (`gimntools_tk`) no longer exists; use `gimntools_ui`.
 
 Desktop pages support GATE and PETSYS input, sinogram visualization, EM/FBP
 reconstruction, orthogonal display, profile analysis and FWHM analysis.
@@ -562,7 +560,6 @@ Desktop tests run headless with Qt's offscreen platform (install
 QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q
 ```
 
-Tests of the deprecated Tk interface are skipped when `tkinter` is missing.
 
 The prior repaired codebase reported **183 passing automated tests** using a
 virtual graphical display. That is a historical regression result and not
