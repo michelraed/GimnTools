@@ -1,41 +1,31 @@
-"""Page factory: one panel per sidebar entry."""
+"""Page registry: sidebar entries, their panels and the session group of their persisted fields."""
+
+from collections import namedtuple
+from importlib import import_module
+
+# ``panel`` is "module:Class" inside Gimntools.GimnRec.ui.qt; ``attr`` is the window attribute holding it;
+# ``session_group`` prefixes the stored keys of ``panel.fields`` (kept stable for existing preferences).
+Page = namedtuple("Page", "id section title icon panel attr session_group")
+
+PAGES = (
+    Page("gate", "Acquisition", "GATE simulation", "detector", "acquisition:GatePanel", "gate", "gate"),
+    Page("petsys", "Acquisition", "PETSYS scanner", "chip", "acquisition:PetsysPanel", "petsys", "petsys"),
+    Page("sinogram", "Data", "Sinogram", "sinogram", "reconstruction:SinogramPanel", "sino_panel", "sinogram"),
+    Page("reconstruction", "Reconstruction", "Reconstruct", "reconstruct", "reconstruction:ReconstructionPanel",
+         "recon_panel", "volume"),
+    Page("listmode", "Reconstruction", "List mode", "listmode", "em:ListmodePanel", "listmode_panel", "listmode"),
+    Page("convergence", "Reconstruction", "Convergence", "convergence", "em:ConvergencePanel",
+         "convergence_panel", "convergence"),
+    Page("iterations", "Reconstruction", "Iterations & ROIs", "layers", "iterations:IterationPanel",
+         "iteration_panel", "iteration_viewer"),
+    Page("nema", "Analysis", "NEMA resolution", "target", "nema:NemaPanel", "nema_panel", "nema"),
+    Page("plot", "Analysis", "Figure composer", "figure", "composer:PlotReconPanel", "plot_panel", "plot"),
+    Page("dicom", "Export", "DICOM series", "dicom", "dicom:DicomPanel", "dicom_panel", "dicom"),
+    Page("pseudo", "Tools", "Pseudo-simulator", "simulate", "pseudo:PseudoSimulatorPanel", "pseudo_panel", "pseudo"),
+    Page("profiles", "Tools", "Saved profiles", "database", "profiles:ProfilesPanel", "profiles_panel", "profiles"),
+)
 
 
-def create(page_id, app):
-    if page_id == "gate":
-        from Gimntools.GimnRec.ui.qt.acquisition import GatePanel
-        return GatePanel(app)
-    if page_id == "petsys":
-        from Gimntools.GimnRec.ui.qt.acquisition import PetsysPanel
-        return PetsysPanel(app)
-    if page_id == "sinogram":
-        from Gimntools.GimnRec.ui.qt.reconstruction import SinogramPanel
-        return SinogramPanel(app)
-    if page_id == "reconstruction":
-        from Gimntools.GimnRec.ui.qt.reconstruction import ReconstructionPanel
-        return ReconstructionPanel(app)
-    if page_id == "listmode":
-        from Gimntools.GimnRec.ui.qt.em import ListmodePanel
-        return ListmodePanel(app)
-    if page_id == "convergence":
-        from Gimntools.GimnRec.ui.qt.em import ConvergencePanel
-        return ConvergencePanel(app)
-    if page_id == "iterations":
-        from Gimntools.GimnRec.ui.qt.iterations import IterationPanel
-        return IterationPanel(app)
-    if page_id == "nema":
-        from Gimntools.GimnRec.ui.qt.analysis import NemaPanel
-        return NemaPanel(app)
-    if page_id == "plot":
-        from Gimntools.GimnRec.ui.qt.analysis import PlotReconPanel
-        return PlotReconPanel(app)
-    if page_id == "dicom":
-        from Gimntools.GimnRec.ui.qt.dicom import DicomPanel
-        return DicomPanel(app)
-    if page_id == "pseudo":
-        from Gimntools.GimnRec.ui.qt.pseudo import PseudoSimulatorPanel
-        return PseudoSimulatorPanel(app)
-    if page_id == "profiles":
-        from Gimntools.GimnRec.ui.qt.analysis import ProfilesPanel
-        return ProfilesPanel(app)
-    raise KeyError(page_id)
+def create(page, app):
+    module, name = page.panel.split(":")
+    return getattr(import_module(f"Gimntools.GimnRec.ui.qt.{module}"), name)(app)

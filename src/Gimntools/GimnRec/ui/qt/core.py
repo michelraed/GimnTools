@@ -6,7 +6,6 @@ scientific code paths of each panel are reused unchanged and only the layout
 is written for Qt.
 """
 
-import math
 import os
 import re
 from pathlib import Path
@@ -592,9 +591,6 @@ class Table(QTreeWidget):
             item = self._item(iid)
             self.takeTopLevelItem(self.indexOfTopLevelItem(item))
 
-    def clear_rows(self):
-        self.clear()
-
     def selection(self):
         return tuple(item.data(0, Qt.ItemDataRole.UserRole) for item in self.selectedItems())
 
@@ -823,11 +819,3 @@ class ImageControls(QGroupBox):
             self.vmin.set(f"{lo:.4g}")
             self.vmax.set(f"{hi:.4g}")
         return lo, hi
-
-
-def finite_float(text, default=None):
-    try:
-        value = float(str(text).replace(",", "."))
-    except (TypeError, ValueError):
-        return default
-    return value if math.isfinite(value) else default

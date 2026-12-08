@@ -36,11 +36,12 @@ def test_numeric_entry_keeps_last_valid_value(qapp):
 
 
 def test_every_page_builds_without_shadowing_qt_methods(window):
-    from Gimntools.GimnRec.ui.qt.window import PAGES
+    from Gimntools.GimnRec.ui.qt.panels import PAGES
 
-    for page_id, *_rest, attr in PAGES:
+    for page in PAGES:
+        page_id = page.id
         window.show_page(page_id)
-        widget = getattr(window, attr)
+        widget = getattr(window, page.attr)
         assert window.stack.currentWidget() is widget
         shadowed = [name for name, value in vars(widget).items()
                     if not name.startswith("_") and hasattr(QWidget, name)

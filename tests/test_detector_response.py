@@ -273,7 +273,7 @@ def test_gui_build_then_reconstruct_with_combined_response(window, qapp, tmp_pat
     petsys.cfg_form._populate(cfg)
     petsys.angles.set_data(detector_angles, mapping)
     petsys.var_meas.set(str(root))
-    petsys.var_sino_threads.set(2)
+    petsys.fields.var_sino_threads.set(2)
     petsys._build_async()
     wait_idle(window, qapp)
     assert not errors, errors

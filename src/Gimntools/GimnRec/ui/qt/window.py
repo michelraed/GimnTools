@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 
 from Gimntools.GimnRec.storage import Store
 from Gimntools.GimnRec.ui.qt.core import messagebox
+from Gimntools.GimnRec.ui.qt.panels import PAGES, create
 from Gimntools.GimnRec.ui.qt.theme import PREFERRED_FONTS, Theme, icon
 from Gimntools.GimnRec.ui.session import DesktopSession
 from Gimntools.GimnRec.ui.workspace import Workspace
@@ -29,23 +30,6 @@ class QtSession(DesktopSession):
             widget.currentChanged.connect(lambda i: self.remember(key, widget.tabText(i)))
 
 
-# (page id, section, label, icon, panel attribute)
-PAGES = (
-    ("gate", "Acquisition", "GATE simulation", "detector", "gate"),
-    ("petsys", "Acquisition", "PETSYS scanner", "chip", "petsys"),
-    ("sinogram", "Data", "Sinogram", "sinogram", "sino_panel"),
-    ("reconstruction", "Reconstruction", "Reconstruct", "reconstruct", "recon_panel"),
-    ("listmode", "Reconstruction", "List mode", "listmode", "listmode_panel"),
-    ("convergence", "Reconstruction", "Convergence", "convergence", "convergence_panel"),
-    ("iterations", "Reconstruction", "Iterations & ROIs", "layers", "iteration_panel"),
-    ("nema", "Analysis", "NEMA resolution", "target", "nema_panel"),
-    ("plot", "Analysis", "Figure composer", "figure", "plot_panel"),
-    ("dicom", "Export", "DICOM series", "dicom", "dicom_panel"),
-    ("pseudo", "Tools", "Pseudo-simulator", "simulate", "pseudo_panel"),
-    ("profiles", "Tools", "Saved profiles", "database", "profiles_panel"),
-)
-
-
 class MainWindow(QMainWindow, Workspace):
     def __init__(self, theme, store=None):
         super().__init__()
@@ -53,7 +37,6 @@ class MainWindow(QMainWindow, Workspace):
         self.setWindowTitle("GimnTools — PET reconstruction")
         store = store or Store()
         self.init_workspace(store, QtSession(self, store))
-        self._timers = {}
         self._build_chrome()
         self._build_pages()
         self.restore()
@@ -206,26 +189,23 @@ class MainWindow(QMainWindow, Workspace):
 
     # ---- pages ----------------------------------------------------------
     def _build_pages(self):
-        from Gimntools.GimnRec.ui.qt import panels
-
         self.pages = {}
         section = None
-        for page_id, group, label, icon_name, attr in PAGES:
-            if group != section:
-                header = QListWidgetItem(group)
+        for page in PAGES:
+            if page.section != section:
+                header = QListWidgetItem(page.section)
                 header.setFlags(Qt.ItemFlag.NoItemFlags)
                 self.sidebar.addItem(header)
-                section = group
-            widget = panels.create(page_id, self)
-            setattr(self, attr, widget)
+                section = page.section
+            widget = create(page, self)
+            setattr(self, page.attr, widget)
             self.stack.addWidget(widget)
-            item = QListWidgetItem(label)
-            item.setData(Qt.ItemDataRole.UserRole, page_id)
-            item.setData(Qt.ItemDataRole.UserRole + 1, icon_name)
-            item.setToolTip(label)
+            item = QListWidgetItem(page.title)
+            item.setData(Qt.ItemDataRole.UserRole, page.id)
+            item.setData(Qt.ItemDataRole.UserRole + 1, page.icon)
+            item.setToolTip(page.title)
             self.sidebar.addItem(item)
-            self.pages[page_id] = (item, widget, label)
-        self.notebook = self.sidebar    # session key compatibility ("ui.tab")
+            self.pages[page.id] = (item, widget, page.title)
         self.sidebar.currentItemChanged.connect(self._page_changed)
         self._themed(self.theme.palette)
         self.show_page("reconstruction")
@@ -249,9 +229,7 @@ class MainWindow(QMainWindow, Workspace):
             lambda item, _p=None: item and item.data(Qt.ItemDataRole.UserRole)
             and self.session.remember("ui.page", item.data(Qt.ItemDataRole.UserRole)))
         self.session.watch_notebook("ui.petsys_tab", self.petsys.notebook)
-        notebook = getattr(self.pseudo_panel, "notebook", None)
-        if isinstance(notebook, QTabWidget):
-            self.session.watch_notebook("ui.pseudo_tab", notebook)
+        self.session.watch_notebook("ui.pseudo_tab", self.pseudo_panel.notebook)
 
     # ---- workspace UI hooks ---------------------------------------------
     def append_log(self, message):

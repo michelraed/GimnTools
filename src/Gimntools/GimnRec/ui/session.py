@@ -63,14 +63,6 @@ class DesktopSession:
 
         return capture
 
-    def watch_notebook(self, key, notebook):
-        tabs = {notebook.tab(tab, "text"): tab for tab in notebook.tabs()}
-        wanted = self.get(key)
-        if isinstance(wanted, str) and wanted in tabs:
-            notebook.select(tabs[wanted])
-        notebook.bind("<<NotebookTabChanged>>", lambda _event: self.remember(
-            key, notebook.tab(notebook.select(), "text")), add="+")
-
     def directory(self, purpose, fallback=None):
         for value in (self.get(f"folder.{purpose}"), fallback, self.get("folder.last")):
             if not isinstance(value, (str, os.PathLike)) or not value:

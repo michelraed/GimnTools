@@ -63,7 +63,7 @@ def test_click_sets_cor_and_drag_follows_until_release(sp):
 
 def test_click_ignored_when_interaction_is_off(sp):
     sp.var_cor.set(1.75)
-    sp.var_click.set(False)
+    sp.fields.var_click.set(False)
     sp._on_click(_event(sp.ax, -8.0))
     assert sp.var_cor.get() == pytest.approx(1.75)
 

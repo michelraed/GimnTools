@@ -14,6 +14,7 @@ from Gimntools.GimnRec.detector_response import (
 )
 from Gimntools.GimnRec.filters import FBP_WINDOWS, PAD_MODES
 from Gimntools.GimnRec.reconstruct import RECON_DEFAULTS, RESPONSE_MODES, axial_spacing, snapshot
+from Gimntools.GimnRec.ui.workspace import unique_name
 from Gimntools.GimnRec.ui.qt.core import (
     PersistentSplitter, SplitLayout,
     Form, ImageControls, PlotView, ScrollColumn, Section, SliceSlider, Table, Var, bind, button,
@@ -34,6 +35,7 @@ class SinogramPanel(QWidget):
     def __init__(self, app):
         super().__init__()
         self.app = app
+        self.fields = SimpleNamespace(var_click=Var(True))
         self._cor_line = None
         self._axis_line = None
         self._dragging = False
@@ -55,14 +57,13 @@ class SinogramPanel(QWidget):
         cor = side.add(Section("Centre of rotation"))
         self.var_cor = Var(0.0)
         self.var_step = Var(0.10)
-        self.var_click = Var(True)
         self.spin_cor = cor.spin("COR", self.var_cor, -1e4, 1e4, step=0.1, decimals=4, suffix="mm")
         cor.field("Nudge", row(button("", lambda: self._nudge(-1), icon_name="minus", flat=True,
                                       tooltip="Move the COR down by one step"),
                                button("", lambda: self._nudge(+1), icon_name="plus", flat=True,
                                       tooltip="Move the COR up by one step"), None))
         cor.spin("Step", self.var_step, 0.001, 10.0, step=0.05, decimals=4, suffix="mm")
-        cor.check("Click or drag on the sinogram to set", self.var_click)
+        cor.check("Click or drag on the sinogram to set", self.fields.var_click)
         cor.add(row(button("Estimate from data", self._estimate, icon_name="crosshair"),
                     button("Reset to 0", lambda: self.var_cor.set(0.0)), None))
         self.cor_info = cor.add(hint("The dashed line marks the rotation axis on the radial axis. "
@@ -78,6 +79,7 @@ class SinogramPanel(QWidget):
         self.scale.changed.connect(lambda _v: self.draw())
         rlayout.addWidget(self.scale)
         self.ctrl = ImageControls(self.draw, default_cmap="hot", default_mode="volume")
+        self.session_extra = {"sinogram.display": {"cmap": self.ctrl.cmap, "scale": self.ctrl.mode}}
         rlayout.addWidget(self.ctrl)
         self.canvas.mpl_connect("scroll_event", self._on_scroll)
         self.canvas.mpl_connect("button_press_event", self._on_click)
@@ -133,7 +135,7 @@ class SinogramPanel(QWidget):
             existing = {p.stem for p in folder.glob("*.npz")}
             paths = []
             for entry in entries:
-                name = self.app._unique_name(filename(entry), existing)
+                name = unique_name(filename(entry), existing)
                 existing.add(name)
                 paths.append(folder / f"{name}.npz")
 
@@ -162,7 +164,6 @@ class SinogramPanel(QWidget):
         entry = self.app.get_sinogram(self.app.current_sino_name)
         if entry is not None:
             entry["cor_mm"] = cor
-        self.app.cor_mm = cor
         bw = self._bin_mm()
         txt = f"{cor:+.4f} mm"
         if bw:
@@ -186,7 +187,7 @@ class SinogramPanel(QWidget):
         self.canvas.draw_idle()
 
     def _on_click(self, event):
-        if (not self.var_click.get() or self.ax is None or event.inaxes is not self.ax
+        if (not self.fields.var_click.get() or self.ax is None or event.inaxes is not self.ax
                 or event.ydata is None or event.button != 1):
             return
         if getattr(self.canvas, "toolbar", None) is not None and getattr(self.canvas.toolbar, "mode", ""):
@@ -259,6 +260,7 @@ class ReconstructionPanel(QWidget):
     def __init__(self, app):
         super().__init__()
         self.app = app
+        self.fields = SimpleNamespace(var_recon_name=Var(""), var_fmt=Var("mhd"))
         self.current_recon = None
         self._displayed_recon = None
         self._response_sino_name = None
@@ -383,15 +385,13 @@ class ReconstructionPanel(QWidget):
                       "It stays in sync with the line on the Sinogram page."))
 
         out = ctrl.add(Section("Result"))
-        self.var_recon_name = Var("")
-        out.entry("Name", self.var_recon_name, placeholder="<sinogram>_<method>")
+        out.entry("Name", self.fields.var_recon_name, placeholder="<sinogram>_<method>")
         self.recon_tree = out.add(Table(("name", "shape", "spacing (mm)", "source"), (130, 80, 110, 80), height=6))
         self.recon_tree.setSelectionMode(Table.SelectionMode.SingleSelection)
         self.recon_tree.selection_changed.connect(self._show_selected)
-        self.var_fmt = Var("mhd")
         fmt = QComboBox()
         fmt.addItems(["mhd", "nrrd"])
-        bind(fmt, self.var_fmt)
+        bind(fmt, self.fields.var_fmt)
         out.add(row(button("Add MHD…", self._add_mhd, icon_name="plus"),
                     button("Remove", self._remove, icon_name="trash"), None))
         out.add(row(None, fmt, button("Save volume…", self._save, icon_name="save")))
@@ -415,6 +415,10 @@ class ReconstructionPanel(QWidget):
             sl.addWidget(self.scales[key])
         vlayout.addWidget(sliders)
         self.ctrl = ImageControls(self.draw, default_cmap="gray", default_mode="volume")
+        self.session_extra = {
+            "reconstruction": {key: var for key, var in self.v.items() if key != "cor_mm"},
+            "volume.display": {"cmap": self.ctrl.cmap, "scale": self.ctrl.mode},
+        }
         vlayout.addWidget(self.ctrl)
         vlayout.addWidget(hint("Scroll over a view to change its slice."))
         self.canvas.mpl_connect("scroll_event", self._on_scroll)
@@ -530,7 +534,7 @@ class ReconstructionPanel(QWidget):
             messagebox.showwarning("No sinogram", "Build a sinogram on the GATE or PETSYS page first.", parent=self)
             return
         self.app.start_worker("reconstruction", self.app.run_recon, self._snapshot(), name,
-                              self.var_recon_name.get())
+                              self.fields.var_recon_name.get())
 
     def _snapshot(self):
         return snapshot(self.v)
@@ -546,7 +550,7 @@ class ReconstructionPanel(QWidget):
         if not selected:
             return
         snapshots = self._snapshot()
-        prefix = self.var_recon_name.get().strip()
+        prefix = self.fields.var_recon_name.get().strip()
 
         def run():
             for entry in selected:
@@ -638,7 +642,7 @@ class ReconstructionPanel(QWidget):
         dxy = self.app.fov_mm / nx if self.app.fov_mm else 1.0
         entry = self.app.get_sinogram(self.app.current_sino_name)
         dz = axial_spacing(entry, dxy) if entry else dxy
-        return dxy, dxy, dz / (getattr(self.app, "vol_zoom", 1) or 1)
+        return dxy, dxy, dz
 
     def on_new_volume(self):
         if self.current_recon is not self._displayed_recon:
@@ -712,7 +716,7 @@ class ReconstructionPanel(QWidget):
         if self.app.volume is None:
             messagebox.showwarning("No volume", "Reconstruct or select a volume first.", parent=self)
             return
-        fmt = self.var_fmt.get()
+        fmt = self.fields.var_fmt.get()
         base = self.current_recon["name"] if self.current_recon else self.app.last_source
         path = self.app.session.choose("volume.save", filedialog.asksaveasfilename, parent=self,
                                        defaultextension=f".{fmt}", filetypes=[(fmt.upper(), f"*.{fmt}")],

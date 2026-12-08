@@ -6,7 +6,7 @@ pytest.importorskip("PySide6.QtWidgets")
 
 from Gimntools.GimnRec.filters import make_fbp_filter  # noqa: E402
 from Gimntools.GimnRec.reconstructor import siddon_reconstructor  # noqa: E402
-from Gimntools.GimnRec.ui.qt import analysis  # noqa: E402
+from Gimntools.GimnRec.ui.qt import composer  # noqa: E402
 
 FOV, NR, NANG, NZ = 40.0, 64, 60, 3
 
@@ -223,8 +223,8 @@ def test_save_figure_writes_a_real_file(panel, tmp_path, monkeypatch):
     panel._add_row("sinogram")
     out = tmp_path / "fig.png"
     panel.fields.v_fmt.set("png")
-    monkeypatch.setattr(analysis.filedialog, "asksaveasfilename", lambda **k: str(out))
-    monkeypatch.setattr(analysis.messagebox, "showinfo", lambda *a, **k: None)
+    monkeypatch.setattr(composer.filedialog, "asksaveasfilename", lambda **k: str(out))
+    monkeypatch.setattr(composer.messagebox, "showinfo", lambda *a, **k: None)
     panel.save_figure()
     assert out.exists() and out.stat().st_size > 5000
 

@@ -23,6 +23,7 @@ from Gimntools.GimnRec.listmode import CALIBRATION_FIELDS, load_listmode, recons
 from Gimntools.GimnRec.listmode_psf import prepare_listmode_psf
 from Gimntools.GimnRec.listmode_response import prepare_listmode_response
 from Gimntools.GimnRec.reconstruction_backend import reconstruction_accelerator
+from Gimntools.GimnRec.ui.workspace import unique_name
 from Gimntools.GimnRec.ui.qt.core import (
     PlotView, ScrollColumn, Section, SessionToolbar, SplitLayout, Table, Var, bind, button, choice_box,
     filedialog, hint, parse_numbers, row, select_entries, set_choices, set_enabled,
@@ -650,7 +651,7 @@ class ConvergencePanel(QWidget):
         return path.stem, rows, regions, model
 
     def _register_result(self, name, rows, regions, summary, history):
-        result_name = self.app._unique_name(name, self.results)
+        result_name = unique_name(name, self.results)
         if history is not None:
             from Gimntools.GimnRec.iteration_history import grid_labels
 

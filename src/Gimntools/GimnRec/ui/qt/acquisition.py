@@ -3,6 +3,7 @@
 import json
 import os
 import traceback
+from types import SimpleNamespace
 
 import numpy as np
 from PySide6.QtWidgets import (
@@ -359,14 +360,22 @@ class _AcquisitionPage(ScrollColumn):
 class GatePanel(_AcquisitionPage):
     def __init__(self, app):
         super().__init__(app, "gate")
+        self.fields = SimpleNamespace(
+            var_interp=Var(False),
+            var_gnorm=Var(False),
+            var_ndist=Var(128),
+            var_asigma=Var(0.5),
+            var_sino_threads=Var(0),
+            var_name=Var(""),
+            var_window_ns=Var(4.0),
+            var_policy=Var("TakeAllGoods"),
+            var_min_transaxial=Var(0.0),
+            var_plane=Var("XY"),
+            var_start_angle=Var(0.0),
+        )
         files = self.add(Section("GATE data"))
         self.var_root = Var("")
-        self.var_interp = Var(False)
-        self.var_gnorm = Var(False)
-        self.var_ndist = Var(128)
-        self.var_asigma = Var(0.5)
-        self.var_sino_threads = Var(0)
-        self.var_name = Var("")
+        self.session_extra = {"files": {"gate_root": self.var_root}}
         self.var_tree = Var("")
         files.file("GATE ROOT", self.var_root, "gate.root.open")
         self.tree_box = files.combo("Coincidence tree", self.var_tree, [],
@@ -374,8 +383,7 @@ class GatePanel(_AcquisitionPage):
                                             "the trees of the selected ROOT file are listed here")
         self.tree_box.setPlaceholderText("Select a ROOT file")
         self.tree_hint = files.note("")
-        self.var_start_angle = Var(0.0)
-        files.spin("Angle of run 0", self.var_start_angle, -360.0, 360.0, step=0.5, decimals=3, suffix="°",
+        files.spin("Angle of run 0", self.fields.var_start_angle, -360.0, 360.0, step=0.5, decimals=3, suffix="°",
                    tooltip="Gantry angle of the first run; run k is at this angle + k × step. Use it when the "
                            "simulation places its positions with an offset (for example half a step)")
         self.var_root.trace_add("write", self._refresh_trees)
@@ -392,32 +400,28 @@ class GatePanel(_AcquisitionPage):
         self.singles.note("This tree holds singles, one per row (GATE 10 DigitizerAdderActor output). "
                           "GimnTools pairs them as opengate's CoincidenceSorter does: time-sorted singles, "
                           "a window opened by every single, pairs in the same volume or run rejected.")
-        self.var_window_ns = Var(4.0)
-        self.var_policy = Var("TakeAllGoods")
-        self.singles.spin("Coincidence window", self.var_window_ns, 0.01, 1000.0, step=0.5, decimals=2,
+        self.singles.spin("Coincidence window", self.fields.var_window_ns, 0.01, 1000.0, step=0.5, decimals=2,
                           suffix="ns", tooltip="Use the window of your scanner or simulation")
-        self.singles.combo("Multiples policy", self.var_policy, list(SINGLES_POLICIES),
+        self.singles.combo("Multiples policy", self.fields.var_policy, list(SINGLES_POLICIES),
                            tooltip="TakeAllGoods keeps every good pair (GATE 10 default); "
                                    "RemoveMultiples keeps only windows with a single pair")
-        self.var_min_transaxial = Var(0.0)
-        self.var_plane = Var("XY")
-        self.singles.spin("Min transaxial distance", self.var_min_transaxial, 0.0, 1000.0, step=1.0, decimals=1,
+        self.singles.spin("Min transaxial distance", self.fields.var_min_transaxial, 0.0, 1000.0, step=1.0, decimals=1,
                           suffix="mm", tooltip="opengate min_transaxial_distance; 0 disables it. A value between "
                                                "the largest in-head and the smallest head-to-head distance "
                                                "removes pairs inside one head")
-        self.singles.combo("Transaxial plane", self.var_plane, ["XY", "YZ", "XZ"])
+        self.singles.combo("Transaxial plane", self.fields.var_plane, ["XY", "YZ", "XZ"])
         self.singles.hide()
         self.is_singles = False
         self.var_tree.trace_add("write", self._refresh_leaves)
-        files.spin("Threads", self.var_sino_threads, 0, 16, tooltip="0 chooses automatically (up to four)")
-        files.check("Interpolate radially (crystalID)", self.var_interp)
-        files.check("Geometric normalization (dual-head sensitivity)", self.var_gnorm)
-        files.spin("Radial bins after rebinning", self.var_ndist, 16, 1024)
-        files.spin("Angular sigma", self.var_asigma, 0.0, 10.0, step=0.1, decimals=2,
+        files.spin("Threads", self.fields.var_sino_threads, 0, 16, tooltip="0 chooses automatically (up to four)")
+        files.check("Interpolate radially (crystalID)", self.fields.var_interp)
+        files.check("Geometric normalization (dual-head sensitivity)", self.fields.var_gnorm)
+        files.spin("Radial bins after rebinning", self.fields.var_ndist, 16, 1024)
+        files.spin("Angular sigma", self.fields.var_asigma, 0.0, 10.0, step=0.1, decimals=2,
                    tooltip="Ignored for EM count histograms")
         self.angles = self.add(AngleRsectorPanel("gate", log_fn=app.log, default_n=12))
         build = self.add(Section("Build"))
-        build.entry("Sinogram name", self.var_name, placeholder="defaults to the ROOT file name")
+        build.entry("Sinogram name", self.fields.var_name, placeholder="defaults to the ROOT file name")
         self.build_buttons(build)
 
     @staticmethod
@@ -501,19 +505,19 @@ class GatePanel(_AcquisitionPage):
             tree = self._choose_tree(paths[0])
             if tree is None:
                 return
-            options = dict(tree=tree, start_angle_deg=float(self.var_start_angle.get()),
+            options = dict(tree=tree, start_angle_deg=float(self.fields.var_start_angle.get()),
                            branches=None if self.is_singles else self.branch_selection() or None)
             if self.is_singles:
-                options.update(coincidence_window_ns=float(self.var_window_ns.get()),
-                               multiples_policy=self.var_policy.get(),
-                               min_transaxial_distance_mm=float(self.var_min_transaxial.get()) or None,
-                               transaxial_plane=self.var_plane.get())
+                options.update(coincidence_window_ns=float(self.fields.var_window_ns.get()),
+                               multiples_policy=self.fields.var_policy.get(),
+                               min_transaxial_distance_mm=float(self.fields.var_min_transaxial.get()) or None,
+                               transaxial_plane=self.fields.var_plane.get())
             cfg = GateOptions(**options).into(self.cfg_form.get_config())
             spec = dict(cfg=cfg, angles=self.angles.get_angles(),
-                        rsec=self.angles.get_rsectors(), interpolate=self.var_interp.get(),
-                        n_dist=self.var_ndist.get(), angular_sigma=self.var_asigma.get(),
-                        workers=self.var_sino_threads.get() or None, use_norm=self.var_gnorm.get(),
-                        name=self.var_name.get())
+                        rsec=self.angles.get_rsectors(), interpolate=self.fields.var_interp.get(),
+                        n_dist=self.fields.var_ndist.get(), angular_sigma=self.fields.var_asigma.get(),
+                        workers=self.fields.var_sino_threads.get() or None, use_norm=self.fields.var_gnorm.get(),
+                        name=self.fields.var_name.get())
             _build_root_batch(self, paths, spec)
         except Exception:
             self.app.error(traceback.format_exc())
@@ -559,6 +563,15 @@ class GatePanel(_AcquisitionPage):
 class PetsysPanel(_AcquisitionPage):
     def __init__(self, app):
         super().__init__(app, "petsys")
+        self.fields = SimpleNamespace(
+            var_apply_corr=Var(False),
+            var_gnorm=Var(False),
+            var_bg_scale=Var(1.0),
+            var_ndist=Var(128),
+            var_asigma=Var(0.5),
+            var_sino_threads=Var(0),
+            var_name=Var(""),
+        )
         self.calibration = None
         self.angles = self.add(AngleRsectorPanel("petsys", log_fn=app.log, default_n=12))
         self.notebook = QTabWidget()
@@ -570,6 +583,10 @@ class PetsysPanel(_AcquisitionPage):
         self.notebook.addTab(self.tab_cal, "Create calibration")
         self._build_data_tab()
         self._build_cal_tab()
+        self.session_extra = {"files": {
+            "petsys_meas": self.var_meas, "petsys_bg": self.var_bg, "petsys_cal": self.var_cal,
+            "cal_bg": self.cal_bg, "cal_out": self.cal_out,
+        }}
 
     def _build_data_tab(self):
         layout = QVBoxLayout(self.tab_data)
@@ -577,24 +594,17 @@ class PetsysPanel(_AcquisitionPage):
         t = Section("PETSYS data")
         layout.addWidget(t)
         self.var_meas, self.var_bg, self.var_cal = Var(""), Var(""), Var("")
-        self.var_apply_corr = Var(False)
-        self.var_gnorm = Var(False)
-        self.var_bg_scale = Var(1.0)
-        self.var_ndist = Var(128)
-        self.var_asigma = Var(0.5)
-        self.var_sino_threads = Var(0)
-        self.var_name = Var("")
         t.file("Measurement ROOT", self.var_meas, "petsys.root.open")
         t.file("Background ROOT", self.var_bg, "petsys.background.open")
         t.file("Calibration (optional)", self.var_cal, "calibration.open", patterns=(("JSON", "*.json"),))
-        t.check("Apply corrections (COR + encoder offset)", self.var_apply_corr)
-        t.check("Geometric normalization (prefer a measured flood when available)", self.var_gnorm)
-        t.entry("Background scale (T prompt / T background)", self.var_bg_scale)
-        t.spin("Threads", self.var_sino_threads, 0, 16, tooltip="0 chooses automatically (up to four)")
-        t.spin("Radial bins after rebinning", self.var_ndist, 16, 1024)
-        t.spin("Angular sigma", self.var_asigma, 0.0, 10.0, step=0.1, decimals=2,
+        t.check("Apply corrections (COR + encoder offset)", self.fields.var_apply_corr)
+        t.check("Geometric normalization (prefer a measured flood when available)", self.fields.var_gnorm)
+        t.entry("Background scale (T prompt / T background)", self.fields.var_bg_scale)
+        t.spin("Threads", self.fields.var_sino_threads, 0, 16, tooltip="0 chooses automatically (up to four)")
+        t.spin("Radial bins after rebinning", self.fields.var_ndist, 16, 1024)
+        t.spin("Angular sigma", self.fields.var_asigma, 0.0, 10.0, step=0.1, decimals=2,
                tooltip="Ignored for Poisson EM")
-        t.entry("Sinogram name", self.var_name, placeholder="defaults to the ROOT file name")
+        t.entry("Sinogram name", self.fields.var_name, placeholder="defaults to the ROOT file name")
         self.build_buttons(t)
 
     def _build_async(self, paths=None):
@@ -603,13 +613,13 @@ class PetsysPanel(_AcquisitionPage):
             messagebox.showwarning("No ROOT file", "Select the measurement ROOT first.", parent=self)
             return
         try:
-            spec = dict(bg=self.var_bg.get(), bg_scale=float(self.var_bg_scale.get()),
+            spec = dict(bg=self.var_bg.get(), bg_scale=float(self.fields.var_bg_scale.get()),
                         cfg=self.cfg_form.get_config(), angles_cfg=self.angles.get_angles(),
                         rsec=self.angles.get_rsectors(), cal_file=self.var_cal.get(),
-                        calibration=self.calibration, apply_corr=self.var_apply_corr.get(),
-                        use_norm=self.var_gnorm.get(), n_dist=self.var_ndist.get(),
-                        workers=self.var_sino_threads.get() or None,
-                        angular_sigma=self.var_asigma.get(), name=self.var_name.get())
+                        calibration=self.calibration, apply_corr=self.fields.var_apply_corr.get(),
+                        use_norm=self.fields.var_gnorm.get(), n_dist=self.fields.var_ndist.get(),
+                        workers=self.fields.var_sino_threads.get() or None,
+                        angular_sigma=self.fields.var_asigma.get(), name=self.fields.var_name.get())
             if not np.isfinite(spec["bg_scale"]) or spec["bg_scale"] < 0:
                 raise ValueError("background scale (Tprompt/Tbg) must be finite and nonnegative")
             if spec["bg_scale"] != 1:
@@ -751,7 +761,7 @@ class PetsysPanel(_AcquisitionPage):
             if not specs:
                 raise ValueError("No valid calibration acquisition")
             options = dict(specs=specs, cfg=cfg, angles=self.angles.get_angles(), rsec=self.angles.get_rsectors(),
-                           bg=self.cal_bg.get() or None, n_dist=self.var_ndist.get(), sigma=self.var_asigma.get(),
+                           bg=self.cal_bg.get() or None, n_dist=self.fields.var_ndist.get(), sigma=self.fields.var_asigma.get(),
                            output=self.cal_out.get() or "calibration.json")
             self.app.start_worker("calibration", self._cal_worker, options)
         except Exception:

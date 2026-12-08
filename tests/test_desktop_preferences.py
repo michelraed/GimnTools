@@ -78,3 +78,53 @@ def test_detector_drafts_follow_the_profile_revision(open_desktop, tmp_path):
     store.save_profile("GATE", fmt="gate", detector_config={"data_from": "GATE", "radius": 46.})
     third = open_desktop(db=db_path)
     assert third.gate.cfg_form.get_config()["radius"] == 46.
+
+
+def test_restore_keys_stored_before_the_field_registry(open_desktop, tmp_path):
+    """Keys written by earlier releases (hard-coded name lists) must still restore every panel."""
+    db_path = tmp_path / "old.db"
+    Store(db_path).set_settings({
+        "desktop.gate.var_ndist": 256, "desktop.gate.var_start_angle": 7.5,
+        "desktop.petsys.var_bg_scale": 2.5, "desktop.petsys.var_name": "old_run",
+        "desktop.files.petsys_meas": "/data/meas.root", "desktop.files.gate_root": "/data/g.root",
+        "desktop.files.cal_out": "cal_old.json", "desktop.sinogram.var_click": False,
+        "desktop.volume.var_fmt": "nrrd", "desktop.volume.var_recon_name": "mine",
+        "desktop.reconstruction.iters": 31, "desktop.listmode.iterations": 9,
+        "desktop.convergence.palette": "Set2", "desktop.iteration_viewer.plane": "Coronal",
+        "desktop.dicom.study": "old study", "desktop.pseudo.seed": 12, "desktop.profiles.var_pesq": "who",
+        "desktop.nema.side": 33.0, "desktop.nema.display.scale": "slice", "desktop.plot.v_dpi": 450,
+        "desktop.volume.display.cmap": "viridis", "desktop.sinogram.display.cmap": "magma",
+    })
+    w = open_desktop(db=db_path)
+    assert w.gate.fields.var_ndist.get() == 256 and w.gate.fields.var_start_angle.get() == 7.5
+    assert w.petsys.fields.var_bg_scale.get() == 2.5 and w.petsys.fields.var_name.get() == "old_run"
+    assert w.petsys.var_meas.get() == "/data/meas.root" and w.gate.var_root.get() == "/data/g.root"
+    assert w.petsys.cal_out.get() == "cal_old.json"
+    assert w.sino_panel.fields.var_click.get() is False
+    assert w.recon_panel.fields.var_fmt.get() == "nrrd" and w.recon_panel.fields.var_recon_name.get() == "mine"
+    assert w.recon_panel.v["iters"].get() == 31 and w.listmode_panel.fields.iterations.get() == 9
+    assert w.convergence_panel.fields.palette.get() == "Set2"
+    assert w.iteration_panel.fields.plane.get() == "Coronal"
+    assert w.dicom_panel.fields.study.get() == "old study" and w.pseudo_panel.fields.seed.get() == 12
+    assert w.profiles_panel.fields.var_pesq.get() == "who"
+    assert w.nema_panel.fields.side.get() == 33.0 and w.plot_panel.fields.v_dpi.get() == 450
+    assert w.nema_panel.ctrl.mode.get() == "slice"
+    assert w.recon_panel.ctrl.cmap.get() == "viridis" and w.sino_panel.ctrl.cmap.get() == "magma"
+
+
+def test_theme_from_store_round_trips_mode_and_font(qapp, tmp_path, monkeypatch):
+    from PySide6.QtGui import QFontDatabase
+
+    from Gimntools.GimnRec.ui.qt.theme import Theme
+
+    monkeypatch.setenv("GIMNTOOLS_DB", str(tmp_path / "theme.db"))
+    store = Store()
+    family = QFontDatabase.families()[0]
+    store.set_setting("desktop_theme", "dark")
+    store.set_setting("desktop.ui.font", family)
+    theme = Theme.from_store(qapp, store)
+    assert (theme.mode, theme.font_family) == ("dark", family)
+
+    store.set_settings({"desktop_theme": "light", "desktop.ui.font": "No Such Family"})
+    theme = Theme.from_store(qapp, store)
+    assert theme.mode == "light" and theme.font_family in QFontDatabase.families()

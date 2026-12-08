@@ -39,11 +39,11 @@ def test_load_saved_profiles_only_into_the_matching_format(tmp_path, open_deskto
 
     app.load_acquisition_profile("PETSYS_2", expected="petsys")
     assert pet_panel.calibration == {"dx_cor_mm": 0.4}
-    assert pet_panel.var_apply_corr.get()
+    assert pet_panel.fields.var_apply_corr.get()
     assert db.get_setting("last_profile_petsys") == "PETSYS_2"
     app.load_acquisition_profile("PETSYS", expected="petsys")
     assert pet_panel.calibration is None
-    assert not pet_panel.var_apply_corr.get()
+    assert not pet_panel.fields.var_apply_corr.get()
 
     panel = app.recon_panel
     for name, tab, material, mu in (("gate", gate_panel, "BGO", 0.09629),

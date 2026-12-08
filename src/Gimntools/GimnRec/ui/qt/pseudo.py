@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QTabWidget, QVBoxLayout, Q
 from Gimntools.GimnRec.phantoms import make_phantom
 from Gimntools.GimnRec.pseudo_simulator import acquisition_plan, simulate_listmode
 from Gimntools.GimnRec.root_listmode import export_root_listmode
+from Gimntools.GimnRec.ui.workspace import unique_name
 from Gimntools.GimnRec.ui.qt.core import (
     PlotView, ScrollColumn, Section, SplitLayout, Var, bind, button, filedialog, hint, parse_numbers, row,
     set_enabled,
@@ -270,7 +271,7 @@ class PseudoSimulatorPanel(QWidget):
         def jobs():
             names = {path.stem for path in folder.iterdir() if path.suffix.lower() == ".npz"}
             for source in sources:
-                name = self.app._unique_name(f"{source.stem}_listmode", names)
+                name = unique_name(f"{source.stem}_listmode", names)
                 names.add(name)
                 yield str(folder / f"{name}.npz"), partial(export, source)
 

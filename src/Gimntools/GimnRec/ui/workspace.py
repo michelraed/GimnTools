@@ -18,6 +18,17 @@ from pathlib import Path
 from Gimntools.GimnRec.cuda_worker import CudaWorkerError
 from Gimntools.GimnRec.reconstruct import reconstruct, sinogram_entry
 from Gimntools.GimnRec.storage import dumps
+from Gimntools.GimnRec.ui.qt.panels import PAGES
+
+
+def unique_name(name, existing):
+    """Return ``name``, or ``name_2``, ``name_3``... when it is already in ``existing``."""
+    if name not in existing:
+        return name
+    i = 2
+    while f"{name}_{i}" in existing:
+        i += 1
+    return f"{name}_{i}"
 
 
 class Workspace:
@@ -32,10 +43,8 @@ class Workspace:
         self.detector_config = None
         self.fov_mm = None
         self.sino_range_mm = None
-        self.cor_mm = 0.0
         self.last_source = "-"
         self.last_method = "-"
-        self.vol_zoom = 1
         self.sinograms = []
         self.reconstructions = []
         self.current_sino_name = None
@@ -53,8 +62,7 @@ class Workspace:
     def shutdown(self):
         if hasattr(self, "_acquisition_drafts"):
             self._save_files()
-        if hasattr(self, "iteration_panel"):
-            self.iteration_panel.close_histories()
+        self.iteration_panel.close_histories()
 
     def refresh_acquisition_profiles(self, profiles=None):
         if profiles is None:
@@ -73,7 +81,7 @@ class Workspace:
         tab.angles.set_data(profile["angles"], profile["rsectors"])
         if fmt == "petsys":
             tab.calibration = profile["calibration"] or None
-            tab.var_apply_corr.set(bool(tab.calibration))
+            tab.fields.var_apply_corr.set(bool(tab.calibration))
             tab.var_cal.set("")
         tab.profile.selected.set(name)
         self._profile_revisions[fmt] = [name, profile.get("updated_at")]
@@ -94,48 +102,19 @@ class Workspace:
                     self.log(f"[profile] {name!r} could not be loaded: {exc}")
 
     def _restore_session(self):
-        paths = {
-            "gate_root": self.gate.var_root,
-            "petsys_meas": self.petsys.var_meas, "petsys_bg": self.petsys.var_bg,
-            "petsys_cal": self.petsys.var_cal, "cal_bg": self.petsys.cal_bg,
-            "cal_out": self.petsys.cal_out,
-        }
+        groups = {}
+        for page in PAGES:
+            panel = getattr(self, page.attr)
+            groups.setdefault(page.session_group, {}).update(vars(panel.fields))
+            for group, fields in getattr(panel, "session_extra", {}).items():
+                groups.setdefault(group, {}).update(fields)
         legacy = self.store.get_setting("last_files", {})
-        self.session.watch("files", paths, defaults=legacy if isinstance(legacy, dict) else None)
-
-        panels = {
-            "gate": (self.gate, "var_interp var_gnorm var_ndist var_asigma var_sino_threads var_name var_window_ns var_policy var_min_transaxial var_plane var_start_angle"),
-            "petsys": (self.petsys, "var_apply_corr var_gnorm var_bg_scale var_ndist var_asigma var_sino_threads var_name"),
-            "sinogram": (self.sino_panel, "var_click"),
-            "volume": (self.recon_panel, "var_recon_name var_fmt"),
-            "listmode": (self.listmode_panel, "path matrix voxel center energy_enabled energy iterations subsets relaxation ratio_cap "
-                         "sensitivity_floor phantom_support psf_mode psf_fwhm psf_growth psf_lut archive_geometry detector_radius "
-                         "backend use_physical physical_lut"),
-            "convergence": (self.convergence_panel, "iterations subsets radius background_gap source_count threshold search_radius "
-                            "matrix voxel record_steps compare_cor x_axis metric noise_metric title font legend style palette dpi"),
-            "iteration_viewer": (self.iteration_panel, "plane fixed_scale"),
-            "dicom": (self.dicom_panel, "study equipment"),
-            "pseudo": (self.pseudo_panel, "phantom_type diameter height sectors sector_angles rods spheres contrast geometry "
-                       "background center_clearance sector_gap primaries steps arc start_angle seed hit_mode root_format "
-                       "root_path gate_unit gate_global gate_angle_branch gate_angle_unit"),
-            "profiles": (self.profiles_panel, "var_name var_pesq var_exp var_fmt"),
-            "nema": (self.nema_panel, "plane roi_shape side radius"),
-            "plot": (self.plot_panel, "v_aspect v_row_title_pos v_fs_title v_fs_row v_fs_label v_fs_tick v_fs_cbar "
-                     "v_colw v_dpi v_suptitle v_letters v_letter_color v_cbars v_family v_axes_off v_col_titles_top v_fmt "
-                     "v_wspace v_hspace v_cbar_pad"),
-        }
-        for group, (panel, names) in panels.items():
-            # Qt panels keep persisted values in ``fields`` so names such as
-            # "font" or "metric" never shadow QWidget methods.
-            holder = getattr(panel, "fields", panel)
-            self.session.watch(group, {name: getattr(holder, name) for name in names.split()})
+        for group, fields in groups.items():
+            self.session.watch(group, fields, defaults=legacy if group == "files" and isinstance(legacy, dict) else None)
         self.listmode_panel.sync_response_fields()
         batch_paths = self.session.get("listmode.batch_paths")
         if isinstance(batch_paths, list):
             self.listmode_panel.set_batch(path for path in batch_paths if isinstance(path, str) and Path(path).is_file())
-        self.session.watch("reconstruction", {key: var for key, var in self.recon_panel.v.items() if key != "cor_mm"})
-        for key, panel in (("sinogram", self.sino_panel), ("volume", self.recon_panel), ("nema", self.nema_panel)):
-            self.session.watch(f"{key}.display", {"cmap": panel.ctrl.cmap, "scale": panel.ctrl.mode})
 
         self._acquisition_drafts = {}
         for fmt in ("gate", "petsys"):
@@ -216,7 +195,7 @@ class Workspace:
         if count is not None:
             name = re.sub(r"_rotang_\d+(?:_\d+)?$", "", entry["name"])
             entry["name"] = f"{name}_rotang_{count}"
-        entry['name'] = self._unique_name(entry['name'],
+        entry['name'] = unique_name(entry['name'],
                     [s['name'] for s in self.sinograms])
         self._study_generation += 1
         self.sino = entry['sino']
@@ -233,15 +212,6 @@ class Workspace:
         self._q.put(('sino_refresh', entry['name']))
         self._q.put(('persist', None))
 
-    @staticmethod
-    def _unique_name(name, existing):
-        if name not in existing:
-            return name
-        i = 2
-        while f"{name}_{i}" in existing:
-            i += 1
-        return f"{name}_{i}"
-
     def get_sinogram(self, name):
         for s in self.sinograms:
             if s["name"] == name:
@@ -249,16 +219,11 @@ class Workspace:
         return None
 
     def add_reconstruction(self, entry):
-        entry["name"] = self._unique_name(
+        entry["name"] = unique_name(
             entry.get("name", "recon"), [r["name"] for r in self.reconstructions])
         self.reconstructions.append(entry)
         self._q.put(("recon_list_refresh", None))
         return entry["name"]
-
-    def set_volume(self, vol, method):
-        self.volume = vol
-        self.last_method = method
-        self._q.put(("vol_refresh", None))
 
     def _publish_reconstruction(self, generation, rec, source, method):
         if generation != self._study_generation:
@@ -267,7 +232,6 @@ class Workspace:
         self.volume = rec['volume']
         self.last_source = source
         self.last_method = method
-        self.vol_zoom = 1
         self.recon_panel.current_recon = rec
         self.add_reconstruction(rec)
         self._q.put(('vol_refresh', None))
