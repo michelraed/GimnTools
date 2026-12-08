@@ -29,7 +29,7 @@ import json
 
 import numpy as np
 
-from Gimntools.GimnRec.cli import rays_per_bin_arg
+from Gimntools.GimnRec.cli import add_recon_arguments
 from Gimntools.GimnRec.gate_input import GateOptions
 
 
@@ -71,60 +71,19 @@ def build_parser():
     p.add_argument("--interpolate", action="store_true",
                    help="Radially interpolate to --n-dist-out bins "
                         "(FBP only; iterative reconstruction uses original measured bins).")
-    p.add_argument("--n-dist-out", type=int, default=128)
-    p.add_argument("--angular-sigma", type=float, default=0.5,
-                   help="FBP-only angular smoothing sigma; never changes EM counts. 0 disables it.")
-
-    # Image grid (volume-driven reconstruction)
-    p.add_argument("--n-img", type=int, default=None,
-                   help="Reconstruction matrix (n-img x n-img). Defines the "
-                        "image grid EXPLICITLY instead of inheriting it from "
-                        "the number of radial bins. Combine with --voxel-mm "
-                        "to also fix the physical voxel size (the FOV then "
-                        "becomes n-img*voxel-mm and overrides 2*Half_FOV).")
-    p.add_argument("--voxel-mm", type=float, default=None,
-                   help="In-plane voxel size (mm). With --n-img it fixes the "
-                        "FOV; alone it is combined with 2*Half_FOV to give "
-                        "n-img = round(FOV/voxel).")
-    p.add_argument("--rays-per-bin", default="auto", type=rays_per_bin_arg,
-                   help="Sub-rays traced per radial bin ('auto' or an int). "
-                        "'auto' keeps the sub-ray spacing <= one voxel, "
-                        "which is required when the voxel is smaller than "
-                        "the radial bin. 1 = previous behaviour.")
-    p.add_argument("--backproject-chunks", type=int, default=1,
-                   help="Parallel accumulation buffers in the backprojector "
-                        "(>1 is faster; changes only float summation order).")
-    p.add_argument("--cor-mm", type=float, default=0.0,
-                   help="Radial position (mm) of the rotation axis in the "
-                        "sinogram: a CONSTANT offset of every angular column. "
-                        "Applied to the projector geometry, so the counts are "
-                        "never resampled and sub-bin values are exact.")
     p.add_argument("--estimate-cor", action="store_true",
                    help="Estimate the constant COR offset from the data "
                         "(valid only for an object centred on the axis) and "
                         "use it. Overrides --cor-mm.")
 
     # Reconstruction
-    p.add_argument("--methods", default="osem,mlem,fbp")
-    p.add_argument("--osem-iters", type=int, default=10)
-    p.add_argument("--osem-subsets", type=int, default=4)
-    p.add_argument("--mlem-iters", type=int, default=50)
-    p.add_argument("--gauss-every", type=int, default=5)
-    p.add_argument("--gauss-sigma", type=float, default=0.4)
-    p.add_argument("--use-psf", action="store_true",
-                   help="Include a 1-D Gaussian radial detector-response "
-                        "kernel in the system model of MLEM/OSEM (it enters "
-                        "both the forward step and the sensitivity image).")
-    p.add_argument("--fwhm-mm", type=float, default=3.0,
-                   help="FWHM (mm) of the --use-psf kernel.")
+    add_recon_arguments(p)
     p.add_argument("--geom-norm", action="store_true",
                    help="Apply the geometric sensitivity normalization "
                         "(pair-density norm for rotating flat detectors). "
                         "Corrects the centre-heavy intensity profile; see "
                         "README.md. EM methods receive it as norm_sino; "
                         "FBP pre-divides the sinogram.")
-    p.add_argument("--legacy-em", action="store_true",
-                   help="Use the old MLEM/OSEM behaviour (for comparison).")
 
     # Output
     p.add_argument("--output-dir", default="./outputs_reconstrucao_gate")
@@ -142,6 +101,7 @@ def main(argv=None):
         import matplotlib
         matplotlib.use("Agg")
 
+    from Gimntools.GimnRec.reconstruct import parse_methods
     from Gimntools.GimnRec.utils import coincidence_to_lor
     from Gimntools.GimnRec.volume_io import save_reconstructions
     from Gimntools.GimnRec.filters import (interpolate_distance, smooth_angular,
@@ -188,9 +148,10 @@ def main(argv=None):
     matrix = [int(x) for x in args.matrix.split(",")]
     if len(matrix) != 3 or any(n < 1 for n in matrix):
         build_parser().error("--matrix must be three positive integers Z,Nr,Ntheta")
-    methods = list(dict.fromkeys(m.strip().lower() for m in args.methods.split(",") if m.strip()))
-    if not methods or any(m not in ("osem", "mlem", "fbp") for m in methods):
-        build_parser().error("--methods must specify a nonempty selection of osem,mlem,fbp")
+    try:
+        methods = parse_methods(args.methods)
+    except ValueError as exc:
+        build_parser().error(f"--methods: {exc}")
     if not np.isfinite(args.angular_sigma) or args.angular_sigma < 0:
         build_parser().error("--angular-sigma must be finite and nonnegative")
     if args.n_dist_out < 1:

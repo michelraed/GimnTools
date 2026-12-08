@@ -15,7 +15,9 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from Gimntools.GimnRec.filters import interpolate_distance, make_fbp_filter, make_psf_kernel, resolve_pad_length
+from Gimntools.GimnRec.filters import (
+    interpolate_distance, make_fbp_filter, make_psf_kernel, resolve_pad_length, smooth_angular,
+)
 from Gimntools.GimnRec.reconstructor import check_subset_count, siddon_reconstructor
 
 #: Every option ``reconstruct`` reads, with its default. ``doi_material``, ``doi_mu`` and ``doi_face``
@@ -92,6 +94,16 @@ def sinogram_entry(sino, fov_mm, sino_range_mm, source="API", *, name=None, angl
         "background": background, "cor_mm": cor_mm, "dx_cor_mm": dx_cor_mm, "dy_cor_mm": dy_cor_mm,
         "acquisition": acquisition, "rebinned": rebinned,
     }
+
+
+def parse_methods(methods):
+    """Ordered unique tuple of ``osem``/``mlem``/``fbp`` from a comma-separated string or an iterable."""
+    if isinstance(methods, str):
+        methods = methods.split(",")
+    names = tuple(dict.fromkeys(m.strip().lower() for m in methods if m.strip()))
+    if not names or any(m not in ("osem", "mlem", "fbp") for m in names):
+        raise ValueError("methods must be a nonempty selection of osem,mlem,fbp")
+    return names
 
 
 def resolve_options(options=None):
@@ -235,8 +247,12 @@ def reconstruct(entry, options=None, *, name="", sweep=None, log=print):
     return result
 
 
-def _fbp_input(entry, opts, say):
-    """Background-subtracted, normalised and (optionally) radially resampled projections for FBP."""
+def _fbp_input(entry, opts, say, *, n_out=None, angular_sigma=0.0):
+    """Background-subtracted, normalised and (optionally) radially resampled projections for FBP.
+
+    ``n_out`` fixes the resampled bin count (default: ``fbp_interp_factor`` times the measured bins);
+    ``angular_sigma`` (bins) smooths the angular axis after resampling.
+    """
     sino, norm, background = entry["sino"], entry.get("norm"), entry.get("background")
     data = sino - background if background is not None else sino
     if norm is not None:
@@ -246,11 +262,14 @@ def _fbp_input(entry, opts, say):
     # Resampling comes after the flood normalisation, which is defined per measured detector
     # bin and would be meaningless on a resampled axis.
     kind, factor = opts["fbp_interp"], max(1, int(opts["fbp_interp_factor"]))
-    if kind != "none" and factor > 1:
+    if n_out is None:
+        n_out, active = factor * data.shape[1], factor > 1
+    else:
+        factor, active = n_out / data.shape[1], True
+    if kind != "none" and active:
         srange = entry["sino_range_mm"]
-        n_out = factor * data.shape[1]
         data = interpolate_distance(data, n_out=n_out, kind=kind, align="centers")
-        say(f"radial interpolation '{kind}' x{factor}: {sino.shape[1]} -> {n_out} bins over the same "
+        say(f"radial interpolation '{kind}' x{factor:g}: {sino.shape[1]} -> {n_out} bins over the same "
             f"{srange:.3f} mm (bin {srange / n_out:.4f} mm). This resamples the projections; it is NOT an "
             "interpolating back-projector.")
         if opts["grid_mode"] == "sinogram":
@@ -259,6 +278,9 @@ def _fbp_input(entry, opts, say):
                 "without changing the volume.")
     else:
         kind, factor = "none", 1
+    if angular_sigma > 0:
+        data = smooth_angular(data, sigma_bins=angular_sigma)
+        say(f"FBP angular smoothing sigma={angular_sigma:g} bins")
     return data, (kind, factor)
 
 

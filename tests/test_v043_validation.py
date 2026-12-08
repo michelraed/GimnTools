@@ -144,7 +144,7 @@ def test_osem_single_subset_equals_mlem_with_background():
     np.testing.assert_allclose(a,b,rtol=1e-13,atol=1e-13)
 
 
-def test_pipeline_background_method_selection_and_secure_npz(tmp_path):
+def test_pipeline_background_method_selection_and_secure_npz(tmp_path, monkeypatch):
     sino = np.zeros((1, 9, 8)); sino[0,4,:]=20
     bg = np.ones_like(sino)*2
     source_calls=[]
@@ -155,12 +155,10 @@ def test_pipeline_background_method_selection_and_secure_npz(tmp_path):
          cfg={'Half_FOV':6.,'crystal_size':[10.,12.]},
          det_angles={},params=None,rsec={},calibration={'dx_cor_mm':.12,
              'dy_cor_mm':-.18,'phi_offset_deg':2.5},
-         coincidence_to_lor_fn=fetch,interpolate_distance_fn=interpolate_distance,
-         smooth_angular_fn=smooth_angular,
-         siddon_reconstructor_cls=siddon_reconstructor,ramLak_fn=ramLak,
          background_scale=2.0,methods=('mlem',),mlem_iters=2,
          gauss_every=0,angular_sigma=.5,save_intermediates=False,
          output_prefix=str(tmp_path)+'/')
+    monkeypatch.setattr('Gimntools.GimnRec.reconstruction_v2.coincidence_to_lor',fetch)
     res=process_file_v2(**kwargs)
     assert source_calls==['src.root','bg.root']
     assert set(['mlem','sino_background','sino_raw','geometry']) <= res.keys()
@@ -176,11 +174,9 @@ def test_pipeline_background_method_selection_and_secure_npz(tmp_path):
 
 
 def test_pipeline_rejects_invalid_exposure(tmp_path):
-    dummy=lambda path,*args,**kwargs:(np.ones((1,8,8)),None)
     with pytest.raises(ValueError,match='background_scale'):
         process_file_v2('a','b',{'Half_FOV':5.,'crystal_size':[5.,5.]},
-          {},{}, {}, {}, dummy, interpolate_distance, smooth_angular,
-          siddon_reconstructor,ramLak, background_scale=-2,
+          {},{}, {}, {}, background_scale=-2,
           output_prefix=str(tmp_path)+'/')
 
 

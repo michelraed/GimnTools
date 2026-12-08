@@ -22,7 +22,7 @@ import json
 
 import numpy as np
 
-from Gimntools.GimnRec.cli import rays_per_bin_arg
+from Gimntools.GimnRec.cli import add_recon_arguments
 
 
 def build_parser():
@@ -53,7 +53,6 @@ def build_parser():
     p.add_argument("--n-gantry-angles", type=int, default=None,
                    help="Override rotation_angles (12 or 24). "
                         "Default: use the detector_config value.")
-    p.add_argument("--n-dist-out", type=int, default=128)
     interp = p.add_mutually_exclusive_group()
     interp.add_argument("--interpolate", dest="interpolate", action="store_true",
                         help="Conservatively rebin radial counts to --n-dist-out. "
@@ -63,36 +62,9 @@ def build_parser():
                         action="store_false", help="Use measured radial bins "
                         "(default; retained for command-line compatibility).")
     p.set_defaults(interpolate=False)
-    p.add_argument("--angular-sigma", type=float, default=0.5)
 
-    # Image grid (volume-driven reconstruction)
-    p.add_argument("--n-img", type=int, default=None,
-                   help="Reconstruction matrix (n-img x n-img), set "
-                        "explicitly instead of following the radial bins.")
-    p.add_argument("--voxel-mm", type=float, default=None,
-                   help="In-plane voxel size (mm). With --n-img it fixes the "
-                        "FOV (n-img*voxel-mm, overriding 2*Half_FOV).")
-    p.add_argument("--rays-per-bin", default="auto", type=rays_per_bin_arg,
-                   help="Sub-rays per radial bin ('auto' or int; 1 = old "
-                        "behaviour).")
-    p.add_argument("--backproject-chunks", type=int, default=1,
-                   help="Parallel accumulation buffers in the backprojector.")
-    p.add_argument("--cor-mm", type=float, default=0.0,
-                   help="Radial position (mm) of the rotation axis in the "
-                        "sinogram (constant offset of every angular column), "
-                        "applied to the projector geometry without resampling "
-                        "the counts.")
-    p.add_argument("--methods", default="osem,mlem,fbp",
-                   help="Comma-separated list: osem,mlem,fbp.")
-    p.add_argument("--osem-iters", type=int, default=10)
-    p.add_argument("--osem-subsets", type=int, default=5)
-    p.add_argument("--mlem-iters", type=int, default=50)
-    p.add_argument("--gauss-every", type=int, default=5)
-    p.add_argument("--gauss-sigma", type=float, default=0.4)
-    p.add_argument("--use-psf", action="store_true")
-    p.add_argument("--fwhm-mm", type=float, default=3.0)
-    p.add_argument("--legacy-em", action="store_true",
-                   help="Use the old MLEM/OSEM behaviour (for comparison).")
+    # Image grid (volume-driven reconstruction) and reconstruction options
+    add_recon_arguments(p, osem_subsets=5)
     p.add_argument("--no-coverage", action="store_true",
                    help="Treat every sinogram bin as measured in MLEM/OSEM (GimnTools 2.1.0 behaviour). "
                         "By default bins no crystal pair reaches get zero sensitivity.")
@@ -117,10 +89,8 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
 
     # Deferred imports (avoids import cost when only --help is wanted)
-    from Gimntools.GimnRec.utils import coincidence_to_lor
     from Gimntools.GimnRec.volume_io import save_reconstructions
-    from Gimntools.GimnRec.filters import interpolate_distance, smooth_angular, ramLak
-    from Gimntools.GimnRec.reconstructor import siddon_reconstructor
+    from Gimntools.GimnRec.reconstruct import parse_methods
     from Gimntools.GimnRec.reconstruction_v2 import process_file_v2
     from Gimntools.GimnRec.data_loaders import (
         get_default_parameters, load_detector_config, validate_detector_config,
@@ -131,7 +101,6 @@ def main(argv=None):
     if args.no_plots:
         import matplotlib
         matplotlib.use("Agg")
-    from Gimntools.GimnRec.plots import plot_stages_mm, plot_comparison_mm
 
     for label, path in [
         ("measurement", args.measurement), ("background", args.background),
@@ -154,10 +123,10 @@ def main(argv=None):
     else:
         parameters = get_default_parameters("petsys")
 
-    methods = list(dict.fromkeys(m.strip().lower() for m in args.methods.split(",")
-                                      if m.strip()))
-    if not methods or any(m not in ("osem", "mlem", "fbp") for m in methods):
-        build_parser().error("--methods must specify osem,mlem,fbp (nonempty)")
+    try:
+        methods = parse_methods(args.methods)
+    except ValueError as exc:
+        build_parser().error(f"--methods: {exc}")
     if not np.isfinite(args.background_scale) or args.background_scale < 0:
         build_parser().error("--background-scale must be finite and nonnegative")
     from Gimntools.GimnRec.detector_response import response_from_arguments
@@ -167,21 +136,12 @@ def main(argv=None):
         build_parser().error(str(exc))
     os.makedirs(args.output_dir, exist_ok=True)
 
-    plot_stages_fn = None if args.no_plots else plot_stages_mm
-    plot_comp_fn = None if args.no_plots else plot_comparison_mm
-
     res = process_file_v2(
         fname=args.measurement, bgname=args.background,
         cfg=detector_config, det_angles=detectors_angles,
         params=parameters, rsec=rsectors,
         calibration=calibration,
-        coincidence_to_lor_fn=coincidence_to_lor,
-        interpolate_distance_fn=interpolate_distance,
-        smooth_angular_fn=smooth_angular,
-        siddon_reconstructor_cls=siddon_reconstructor,
-        ramLak_fn=ramLak,
-        plot_stages_fn=plot_stages_fn,
-        plot_comparison_fn=plot_comp_fn,
+        plot=not args.no_plots,
         fwhm_mm=args.fwhm_mm, n_dist_out=args.n_dist_out,
         angular_sigma=args.angular_sigma,
         recon_iters=args.osem_iters, recon_subsets=args.osem_subsets,

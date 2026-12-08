@@ -284,11 +284,6 @@ def _petsys_pipeline(method_focus, *, n_gantry=12, use_psf=False, legacy=False,
     res = process_file_v2(
         fname=PETSYS_ROOT, bgname=PETSYS_BG, cfg=cfg, det_angles=ang,
         params=params, rsec=rsec, calibration=cal,
-        coincidence_to_lor_fn=coincidence_to_lor,
-        interpolate_distance_fn=interpolate_distance,
-        smooth_angular_fn=smooth_angular,
-        siddon_reconstructor_cls=siddon_reconstructor, ramLak_fn=ramLak,
-        plot_stages_fn=None, plot_comparison_fn=None,
         use_psf=use_psf, rotation_angles_override=n_gantry,
         output_prefix=os.path.join(out_dir, ""),
     )

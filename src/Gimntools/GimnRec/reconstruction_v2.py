@@ -21,13 +21,18 @@ Usage:
     >>> from Gimntools.GimnRec.calibration import load_calibration
     >>> cal = load_calibration('calibration.json')
     >>> res = process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
-    ...                        calibration=cal,
-    ...                        coincidence_to_lor_fn=coincidence_to_lor,
-    ...                        ...)
+    ...                        calibration=cal, methods=("osem", "fbp"))
 """
 
 import os
 import numpy as np
+
+from Gimntools.GimnRec.reconstruct import (
+    RECON_DEFAULTS, _fbp, _fbp_input, _with_coverage, grid_kwargs, parse_methods, resolve_options,
+    sinogram_entry,
+)
+from Gimntools.GimnRec.reconstructor import siddon_reconstructor
+from Gimntools.GimnRec.utils import coincidence_to_lor
 
 
 # ---------------------------------------------------------------------------
@@ -40,23 +45,18 @@ import numpy as np
 
 def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
                      calibration,
-                     coincidence_to_lor_fn,
-                     interpolate_distance_fn, smooth_angular_fn,
-                     siddon_reconstructor_cls,
-                     ramLak_fn,
-                     plot_stages_fn=None,
-                     plot_comparison_fn=None,
-                     fwhm_mm=3.0, n_dist_out=128, angular_sigma=0.5,
-                     recon_iters=10, recon_subsets=5, mlem_iters=100,
-                     gauss_every=5, gauss_sigma=0.4, use_psf=False,   # -> regularization_*
+                     fwhm_mm=RECON_DEFAULTS["fwhm"], n_dist_out=128, angular_sigma=0.5,
+                     recon_iters=RECON_DEFAULTS["iters"], recon_subsets=5, mlem_iters=100,
+                     gauss_every=RECON_DEFAULTS["gevery"], gauss_sigma=RECON_DEFAULTS["gsigma"],
+                     use_psf=RECON_DEFAULTS["use_psf"],   # -> regularization_*
                      rotation_angles_override=None,
-                     save_intermediates=True,
+                     save_intermediates=True, plot=False,
                      output_prefix="",
                      n_img=None, voxel_mm=None, rays_per_bin="auto",
-                     backproject_chunks=1, interpolate_radial=False,
-                     cor_mm=0.0, background_scale=1.0,
+                     backproject_chunks=RECON_DEFAULTS["bp_chunks"], interpolate_radial=False,
+                     cor_mm=RECON_DEFAULTS["cor_mm"], background_scale=1.0,
                      methods=("osem", "mlem", "fbp"), *, detector_response=None,
-                     model_coverage=True):
+                     model_coverage=RECON_DEFAULTS["model_coverage"]):
     """
     Refined reconstruction pipeline.
 
@@ -74,6 +74,10 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
     ----------
     calibration : dict
         Output of calibration.joint_calibration or load_calibration().
+    plot : bool
+        Draw the stage plots (when ``save_intermediates``) and, with all three
+        methods, the OSEM/MLEM/FBP comparison (``plots.plot_stages_mm`` and
+        ``plots.plot_comparison_mm``).
     rotation_angles_override : int or None
         For 24-angle acquisitions, pass 24. For regular 12-angle files,
         leave None.
@@ -138,23 +142,21 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
     # Skellam-like noise, not nonnegative Poisson measurements.
     if not np.isfinite(background_scale) or background_scale < 0:
         raise ValueError("background_scale must be nonnegative and finite")
-    methods = tuple(dict.fromkeys(m.lower().strip() for m in methods))
-    if not methods or any(m not in ("osem", "mlem", "fbp") for m in methods):
-        raise ValueError("methods must be a nonempty selection of osem,mlem,fbp")
+    methods = parse_methods(methods)
     acquisition = {}
     geometry_kw = ({"geometry_out": acquisition}
                    if detector_response is not None or model_coverage else {})
     if detector_response is not None and (use_psf or set(methods) == {"fbp"}):
         raise ValueError("DOI/SV-PSF requires MLEM/OSEM and its own response model")
-    sino_src, _ = coincidence_to_lor_fn(fname, cfg_local, det_angles,
-                                         params, rsectors=rsec, **geometry_kw)
+    sino_src, _ = coincidence_to_lor(fname, cfg_local, det_angles,
+                                     params, rsectors=rsec, **geometry_kw)
     if bgname is not None and acquisition:
         acquisition.update(background=str(bgname), background_scale=float(background_scale))
     if bgname is None:
         sino_bg = np.zeros_like(sino_src)
     else:
-        sino_bg, _ = coincidence_to_lor_fn(bgname, cfg_local, det_angles,
-                                           params, rsectors=rsec)
+        sino_bg, _ = coincidence_to_lor(bgname, cfg_local, det_angles,
+                                        params, rsectors=rsec)
     sino_src = np.asarray(sino_src, dtype=np.float64)
     sino_bg = np.asarray(sino_bg, dtype=np.float64)
     if (sino_src.shape != sino_bg.shape or sino_src.ndim != 3 or
@@ -178,25 +180,36 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
           f"angle offset {phi_off:+.3f} deg (NO count resampling)")
     print(f"  Counts: prompts={sino_src.sum():.0f}  "
           f"background (scaled)={background.sum():.1f}")
+    n_dist_eff = sino_src.shape[1]
+    # Shared grid/FBP/coverage rules live in reconstruct.py; only the grid mode is chosen here.
+    opts = resolve_options({
+        "grid_mode": ("matrix+voxel" if n_img is not None and voxel_mm is not None else
+                      "matrix" if n_img is not None else "voxel" if voxel_mm is not None else "sinogram"),
+        **{k: v for k, v in (("n_img", n_img), ("voxel_mm", voxel_mm)) if v is not None},
+        "rays_auto": rays_per_bin == "auto",
+        **({} if rays_per_bin == "auto" else {"rays_per_bin": rays_per_bin}),
+        "bp_chunks": backproject_chunks, "cor_mm": cor_mm, "model_coverage": model_coverage,
+        "fbp_interp": "conservative" if interpolate_radial else "none",
+    })
+    entry = sinogram_entry(sino_src, fov_mm, sino_range_mm, name=name, angles_deg=angles,
+                           background=background, cor_mm=cor_mm, dx_cor_mm=dx, dy_cor_mm=dy,
+                           acquisition=acquisition)
+    say = lambda m: print(f"  {m}")      # noqa: E731
     # FBP is a LINEAR transform of a background-subtracted estimate; it does
     # not apply the Poisson likelihood, so negative bins are permitted here.
-    sino_fbp = sino_src - background
-    if interpolate_radial and 'fbp' in methods:
-        sino_fbp = interpolate_distance_fn(sino_fbp, n_out=n_dist_out,
-                                            kind='conservative')
-        print(f"  FBP radial rebin only: {sino_src.shape[1]} -> {n_dist_out}")
-    if angular_sigma > 0 and 'fbp' in methods:
-        sino_fbp = smooth_angular_fn(sino_fbp, sigma_bins=angular_sigma)
-        print("  FBP angular smoothing only (EM raw count histograms unchanged)")
+    fbp_wanted = 'fbp' in methods
+    sino_fbp, interp = _fbp_input(
+        entry, opts, say, n_out=n_dist_out if interpolate_radial and fbp_wanted else None,
+        angular_sigma=angular_sigma if fbp_wanted else 0.0)
     sino_cal = sino_src  # legacy result key; now explicitly unresampled prompts
-    n_dist_eff = sino_src.shape[1]
     sino_pixel = sino_range_mm / n_dist_eff
     distances = np.linspace(-sino_range_mm/2 + sino_pixel/2,
                             sino_range_mm/2 - sino_pixel/2, n_dist_eff)
 
     # 6) Stage plots
-    if plot_stages_fn is not None and save_intermediates:
-        plot_stages_fn([
+    if plot and save_intermediates:
+        from Gimntools.GimnRec.plots import plot_stages_mm
+        plot_stages_mm([
             ("Measured prompts (Poisson)", sino_src),
             ("Scaled background", background),
             ("FBP preprocessed difference", sino_fbp),
@@ -204,15 +217,7 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
 
     # 8) Reconstruction: the same measured counts are used for OSEM and
     # MLEM; the forward model includes the estimated additive background.
-    grid_kw = dict(fov_mm=fov_mm, sino_range_mm=sino_range_mm,
-                   rays_per_bin=rays_per_bin,
-                   backproject_chunks=backproject_chunks,
-                   cor_mm=cor_mm, dx_cor_mm=dx, dy_cor_mm=dy)
-    if n_img is not None or voxel_mm is not None:
-        grid_kw["n_img"] = n_img
-        grid_kw["voxel_mm"] = voxel_mm
-        if n_img is not None and voxel_mm is not None:
-            grid_kw["fov_mm"] = None
+    grid_kw = {**grid_kwargs(opts, fov_mm, sino_range_mm), "dx_cor_mm": dx, "dy_cor_mm": dy}
     psf_k = None
     if use_psf and any(m in methods for m in ("osem", "mlem")):
         from Gimntools.GimnRec.filters import make_psf_kernel
@@ -220,28 +225,26 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
     em_rec = response = None
     if detector_response is not None:
         from Gimntools.GimnRec.detector_response import DetectorResponse
-        em_rec = siddon_reconstructor_cls(sino_src, **grid_kw)
+        em_rec = siddon_reconstructor(sino_src, **grid_kw)
         response = DetectorResponse(em_rec, angles, detector_response, acquisition)
     em_options = {"response": response} if response is not None else {}
-    coverage = None
-    if model_coverage and response is None and any(m in methods for m in ("osem", "mlem")):
-        from Gimntools.GimnRec.normalization import report_coverage
-        coverage = report_coverage(acquisition, sino_src.shape[1:], sino_range_mm, log=lambda m: print(f"  {m}"))
+    coverage = (_with_coverage(entry, opts, None, response, None, say)
+                if any(m in methods for m in ("osem", "mlem")) else None)
     outputs = {}
     geometry = None
     for method in methods:
         if method == "fbp":
-            rec = siddon_reconstructor_cls(sino_fbp, **grid_kw)
-            out = rec.fbp(angles, filter_type=ramLak_fn)
+            rec = siddon_reconstructor(sino_fbp, **grid_kw)
+            out, _ = _fbp(rec, angles, opts, interp, say)
         elif method == "osem":
-            rec = em_rec or siddon_reconstructor_cls(sino_src, **grid_kw)
+            rec = em_rec or siddon_reconstructor(sino_src, **grid_kw)
             out = rec.osem(angles, iterations=recon_iters,
                            subsets_n=recon_subsets, psf_kernel=psf_k,
                            background_sino=background, norm_sino=coverage,
                            regularization_every=gauss_every,
                            regularization_sigma=gauss_sigma, **em_options)
         else:
-            rec = em_rec or siddon_reconstructor_cls(sino_src, **grid_kw)
+            rec = em_rec or siddon_reconstructor(sino_src, **grid_kw)
             out = rec.mlem(angles, iterations=mlem_iters, psf_kernel=psf_k,
                            background_sino=background, norm_sino=coverage,
                            regularization_every=gauss_every,
@@ -253,8 +256,9 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
     if response is not None:
         geometry["detector_response"] = response.metadata
 
-    if plot_comparison_fn is not None and all(m in outputs for m in ("osem", "mlem", "fbp")):
-        plot_comparison_fn(outputs['osem'], outputs['mlem'], outputs['fbp'],
+    if plot and all(m in outputs for m in ("osem", "mlem", "fbp")):
+        from Gimntools.GimnRec.plots import plot_comparison_mm
+        plot_comparison_mm(outputs['osem'], outputs['mlem'], outputs['fbp'],
                            sl=min(7, outputs['osem'].shape[0]-1),
                            fov=geometry['fov_mm'], title=name)
 
