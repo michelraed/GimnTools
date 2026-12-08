@@ -23,6 +23,8 @@ def open_desktop(qapp, tmp_path, monkeypatch):
 
     Calling it again with the same ``db`` reopens the desktop on the same preferences, like a restart.
     """
+    from PySide6.QtCore import QCoreApplication, QEvent
+
     from Gimntools.GimnRec.ui.qt.theme import Theme
     from Gimntools.GimnRec.ui.qt.window import MainWindow
 
@@ -39,6 +41,9 @@ def open_desktop(qapp, tmp_path, monkeypatch):
     yield open_
     for window in opened:
         window.close()
+        window.deleteLater()
+    # Closed windows left alive make every later Theme.apply() restyle them: setup grew from 2 s to 70 s.
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
 
 @pytest.fixture
