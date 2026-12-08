@@ -208,7 +208,7 @@ def test_interpolate_distance_preserves_the_radial_scale():
 
 
 def test_legacy_endpoint_alignment_still_available_and_biased():
-    R, Nr, n_out = 26.88, 15, 128
+    _, Nr, n_out = 26.88, 15, 128
     s = np.zeros((1, Nr, 1))
     s[0, -1, 0] = 1.0
     out = interpolate_distance(s, n_out=n_out, kind="linear",
@@ -383,7 +383,7 @@ def test_mlem_fixed_point_reproduces_a_uniform_disk():
     N = Nr = 96
     Nth = 60
     fov = 30.0
-    px, bw = fov / N, fov / Nr
+    px = fov / N
     c = (np.arange(N) + 0.5) * px - fov / 2
     X, Y = np.meshgrid(c, c, indexing="xy")
     truth = ((X ** 2 + Y ** 2) < 6.0 ** 2).astype(float)

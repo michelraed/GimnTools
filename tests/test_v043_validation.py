@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from Gimntools.GimnRec.reconstructor import siddon_reconstructor
 from Gimntools.GimnRec.reconstruction_v2 import process_file_v2
-from Gimntools.GimnRec.filters import interpolate_distance, smooth_angular, ramLak
+from Gimntools.GimnRec.filters import interpolate_distance
 from Gimntools.GimnRec.quality_metrics import measure_point_source
 from Gimntools.GimnRec.systemSpace import SiPM
 from Gimntools.GimnRec.sinogramer import convert_crystal_to_xy

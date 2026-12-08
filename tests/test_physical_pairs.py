@@ -1,7 +1,5 @@
 """Probability preservation, geometry validation and replay without Monte Carlo."""
 
-from dataclasses import replace
-
 import numpy as np
 import pytest
 
