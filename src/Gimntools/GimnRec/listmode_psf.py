@@ -9,6 +9,7 @@ from scipy.interpolate import RegularGridInterpolator
 from scipy.sparse import coo_matrix, csr_matrix, vstack
 
 from Gimntools.GimnRec.detector_response import lut_axis
+from Gimntools.GimnRec.listmode_trace import volume_grid
 from Gimntools.GimnRec.reconstruction_backend import sparse_product
 
 
@@ -169,7 +170,6 @@ def _calibrated_lut(shape, spacing, center, path):
 
 def prepare_listmode_psf(shape, spacing, center, settings, detector_config=None):
     """Build the image-space operator on the selected grid."""
-    from Gimntools.GimnRec.listmode import volume_grid
 
     shape_xyz, spacing, center, _ = volume_grid(shape, spacing, center)
     shape = tuple(shape_xyz[::-1])

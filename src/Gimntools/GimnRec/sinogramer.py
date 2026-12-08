@@ -66,18 +66,6 @@ class Sinogramer:
             self.matrix = np.asarray([int(n_slices),int(n_distances),int(n_angles)])
             self.sinogram = np.zeros(self.matrix)
 
-    def get_sinogram(self):
-        """
-        @brief Returns the current sinogram.
-
-        @details
-            This method provides access to the sinogram data stored in the object.
-            The sinogram typically represents the raw projection data acquired in computed tomography (CT) or similar imaging modalities.
-
-        @return
-            The sinogram data associated with the object.
-        """
-        return self.sinogram
     
 
     
@@ -118,8 +106,8 @@ class Sinogramer:
 
         .. note:: **Fixed in 0.4.0.** The index was previously computed with
            ``int()``, which truncates towards zero. A pair at the top of the
-           axial range returned ``n_slices`` (``IndexError`` in
-           :meth:`fill_sino`), and a pair just below the bottom returned 0
+           axial range returned ``n_slices`` (``IndexError`` when
+           filling the sinogram), and a pair just below the bottom returned 0
            instead of being rejected, folding out-of-field events into the
            first slice. The index is now floored and range-checked.
         """
@@ -177,20 +165,6 @@ class Sinogramer:
         if 0 <= x < n_pixels_x and 0 <= y < n_pixels_y:
             return (x, y)
         return None
-
-    def fill_sino(self, distance, angle, slice_z):
-        """Increment the sinogram cell addressed by ``(distance, angle, slice_z)``.
-
-        Events falling outside the radial, angular or axial range are
-        discarded (``slice_z < 0`` is the rejection code returned by
-        :meth:`get_slice_mono`).
-        """
-        z = int(slice_z)
-        if z < 0 or z >= self.sinogram.shape[0]:
-            return
-        pos = self.get_pixel_position(distance, angle)
-        if pos is not None:
-            self.sinogram[z, pos[0], pos[1]] += 1
 
     # Coordinate indices of the projection plane for each rotation axis.
     # The projection plane is the plane PERPENDICULAR to the rotation axis.

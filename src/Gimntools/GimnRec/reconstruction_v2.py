@@ -28,7 +28,7 @@ import os
 import numpy as np
 
 from Gimntools.GimnRec.reconstruct import (
-    RECON_DEFAULTS, _fbp, _fbp_input, _with_coverage, grid_kwargs, parse_methods, resolve_options,
+    PETSYS_OSEM_SUBSETS, RECON_DEFAULTS, fbp, fbp_input, with_coverage, grid_kwargs, parse_methods, resolve_options,
     sinogram_entry,
 )
 from Gimntools.GimnRec.reconstructor import siddon_reconstructor
@@ -37,8 +37,10 @@ from Gimntools.GimnRec.utils import coincidence_to_lor
 
 def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
                      calibration,
-                     fwhm_mm=RECON_DEFAULTS["fwhm"], n_dist_out=128, angular_sigma=0.5,
-                     recon_iters=RECON_DEFAULTS["iters"], recon_subsets=5, mlem_iters=100,
+                     fwhm_mm=RECON_DEFAULTS["fwhm"], n_dist_out=RECON_DEFAULTS["n_dist_out"],
+                     angular_sigma=RECON_DEFAULTS["angular_sigma"],
+                     recon_iters=RECON_DEFAULTS["iters"], recon_subsets=PETSYS_OSEM_SUBSETS,
+                     mlem_iters=RECON_DEFAULTS["mlem_iters"],
                      gauss_every=RECON_DEFAULTS["gevery"], gauss_sigma=RECON_DEFAULTS["gsigma"],
                      use_psf=RECON_DEFAULTS["use_psf"],   # -> regularization_*
                      rotation_angles_override=None,
@@ -189,7 +191,7 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
     # FBP is a LINEAR transform of a background-subtracted estimate; it does
     # not apply the Poisson likelihood, so negative bins are permitted here.
     fbp_wanted = 'fbp' in methods
-    sino_fbp, interp = _fbp_input(
+    sino_fbp, interp = fbp_input(
         entry, opts, say, n_out=n_dist_out if interpolate_radial and fbp_wanted else None,
         angular_sigma=angular_sigma if fbp_wanted else 0.0)
     sino_cal = sino_src  # legacy result key; now explicitly unresampled prompts
@@ -218,14 +220,14 @@ def process_file_v2(fname, bgname, cfg, det_angles, params, rsec,
         em_rec = siddon_reconstructor(sino_src, **grid_kw)
         response = DetectorResponse(em_rec, angles, detector_response, acquisition)
     em_options = {"response": response} if response is not None else {}
-    coverage = (_with_coverage(entry, opts, None, response, None, say)
+    coverage = (with_coverage(entry, opts, None, response, None, say)
                 if any(m in methods for m in ("osem", "mlem")) else None)
     outputs = {}
     geometry = None
     for method in methods:
         if method == "fbp":
             rec = siddon_reconstructor(sino_fbp, **grid_kw)
-            out, _ = _fbp(rec, angles, opts, interp, say)
+            out, _ = fbp(rec, angles, opts, interp, say)
         elif method == "osem":
             rec = em_rec or siddon_reconstructor(sino_src, **grid_kw)
             out = rec.osem(angles, iterations=recon_iters,

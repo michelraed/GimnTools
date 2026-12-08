@@ -23,6 +23,7 @@ import json
 import numpy as np
 
 from Gimntools.GimnRec.cli import add_recon_arguments
+from Gimntools.GimnRec.reconstruct import PETSYS_OSEM_SUBSETS
 
 
 def build_parser():
@@ -61,7 +62,8 @@ def build_parser():
                         "(default; retained for command-line compatibility).")
     p.set_defaults(interpolate=False)
 
-    add_recon_arguments(p, osem_subsets=5)
+    add_recon_arguments(p)
+    p.set_defaults(osem_subsets=PETSYS_OSEM_SUBSETS)
     p.add_argument("--no-coverage", action="store_true",
                    help="Treat every sinogram bin as measured in MLEM/OSEM (GimnTools 2.1.0 behaviour). "
                         "By default bins no crystal pair reaches get zero sensitivity.")

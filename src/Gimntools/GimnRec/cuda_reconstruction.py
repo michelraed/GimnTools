@@ -9,7 +9,7 @@ from numba import __version__ as numba_version
 from numba import config, cuda, float64, int64
 from scipy.sparse import csr_matrix, vstack
 
-from Gimntools.GimnRec.listmode import trace_3d_segments
+from Gimntools.GimnRec.listmode_trace import trace_3d_segments
 from Gimntools.GimnRec.projectors import siddon_segments, sub_offset
 
 

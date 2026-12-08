@@ -8,7 +8,8 @@ from scipy.sparse import csr_matrix, vstack
 from scipy.spatial.transform import Rotation
 from scipy.stats import qmc
 
-from Gimntools.GimnRec.pseudo_simulator import crystal_trace, detector_geometry
+from Gimntools.GimnRec.crystal_geometry import crystal_trace, detector_geometry
+from Gimntools.GimnRec.listmode_trace import ray_matrix, volume_grid
 from Gimntools.GimnRec.reconstruction_backend import sparse_product
 from Gimntools.GimnRec.physical_response import pair_codes as detector_pair_codes, read_physical_pairs
 
@@ -161,8 +162,6 @@ def prepare_listmode_response(rays, shape, spacing, center, acquisition, *, dete
                               progress=None, accelerator=None, physical_lut=None, describe=False,
                               energy_window=None):
     """Prepare the finite-pair projector and sensitivity for the requested voxel grid."""
-    from Gimntools.GimnRec.listmode import ray_matrix, volume_grid
-
     grid_shape, spacing, _, corner = volume_grid(shape, spacing, center)
     trace = ray_matrix if accelerator is None else accelerator.trace_lors
     info = acquisition.metadata

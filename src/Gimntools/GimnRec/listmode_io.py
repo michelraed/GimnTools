@@ -9,9 +9,11 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from Gimntools.GimnRec.listmode import EVENT_COLUMNS
 from Gimntools.GimnRec.sinogramer import Sinogramer
 from Gimntools.GimnRec.utils import resolve_axes
+
+#: Columns of a list-mode event row: two endpoints (mm) with their energies (keV).
+EVENT_COLUMNS = ("x1", "y1", "z1", "E1", "x2", "y2", "z2", "E2")
 
 
 def object_axes(config):

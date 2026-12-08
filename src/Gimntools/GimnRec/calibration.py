@@ -88,6 +88,8 @@ import json
 import numpy as np
 from scipy.optimize import least_squares
 
+from Gimntools.GimnRec.reconstruct import RECON_DEFAULTS as _D
+
 
 def predict_centroid(angles_rad, sources_xy, intensities,
                      dx_cor, dy_cor, phi_offset_rad, b_const,
@@ -149,7 +151,7 @@ def build_calibration_sinogram(file_path, bg_file, detector_config,
                                 detectors_angles, parameters, rsectors,
                                 coincidence_to_lor_fn,
                                 interpolate_distance_fn, smooth_angular_fn,
-                                n_dist_out=128, angular_sigma=0.5,
+                                n_dist_out=_D["n_dist_out"], angular_sigma=_D["angular_sigma"],
                                 n_slices_avg=3):
     """
     Read a calibration file, subtract background, interpolate and smooth
@@ -193,7 +195,7 @@ def joint_calibration(file_specs, bg_file, detector_config,
                        detectors_angles, parameters, rsectors,
                        coincidence_to_lor_fn,
                        interpolate_distance_fn, smooth_angular_fn,
-                       n_dist_out=128, angular_sigma=0.5,
+                       n_dist_out=_D["n_dist_out"], angular_sigma=_D["angular_sigma"],
                        sigma_pos_prior=1.0,        # mm
                        fit_source_corrections=True,
                        sigma_phi_prior_deg=2.0,    # degrees
@@ -349,7 +351,7 @@ def joint_calibration(file_specs, bg_file, detector_config,
         cov = np.linalg.pinv(J.T @ J) * (sol.cost * 2.0 /
                                           max(len(sol.fun) - len(x_hat), 1))
         sigmas = np.sqrt(np.diag(cov))
-    except Exception:
+    except (np.linalg.LinAlgError, ValueError):
         sigmas = np.full_like(x_hat, np.nan)
 
     params = {

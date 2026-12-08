@@ -327,9 +327,6 @@ def test_slice_index_never_goes_out_of_range():
     assert s.get_slice_mono((0.0, 0.0)) == 7
     for pair in [(half, half), (half + 0.1, half), (-half - 0.1, -half)]:
         assert s.get_slice_mono(pair) == -1        # rejected, not out of range
-    # fill_sino must survive a rejected slice
-    s.fill_sino(0.0, 90.0, -1)
-    assert s.sinogram.sum() == 0
 
 
 def test_psf_convolution_adjoint_is_exact_for_any_kernel():

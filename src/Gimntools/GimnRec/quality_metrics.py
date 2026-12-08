@@ -18,9 +18,6 @@ Acknowledged limitations:
   - The Gaussian-fit FWHM assumes a locally Gaussian PSF. For systems with
     a non-Gaussian PSF (long tails, etc.) the bin-crossing FWHM is
     reported alongside.
-  - ``measure_triple_source`` reports the position error twice (component-wise
-    and as a Euclidean distance); they differ by sqrt(2), so always state
-    which one is quoted.
   - The peak-to-valley contrast in ``measure_dual_source`` is a heuristic:
     "peak" is the mean of the first/last 10% of the profile that joins the
     two fitted peaks, "valley" is the minimum of its central 20%.
@@ -30,7 +27,6 @@ from math import floor, ceil
 
 import numpy as np
 from matplotlib.path import Path as _MplPath
-import matplotlib.pyplot as plt
 from scipy.optimize import curve_fit
 
 from Gimntools.GimnRec.filters import FWHM_PER_SIGMA
@@ -244,7 +240,7 @@ def measure_point_source(image_2d, fov_mm, expected_xy=None, roi_mm=8.0):
         fwhm_y_fit = _sigma_to_fwhm(1.0 / np.sqrt(st**2 / sx**2 + ct**2 / sy**2))
         residual = roi.ravel() - _gaussian_2d((X.ravel(), Y.ravel()), *popt)
         rms = float(np.sqrt(np.mean(residual ** 2)))
-    except Exception:
+    except (RuntimeError, ValueError, FloatingPointError):
         amp = bg = float('nan'); mu_x = cx0; mu_y = cy0
         sx = sy = theta = float('nan')
         fwhm_x_fit = fwhm_y_fit = float('nan')
@@ -327,151 +323,3 @@ def measure_dual_source(image_2d, fov_mm, expected_pair_xy,
         'profile_t':              ts,
         'peak_valley_contrast':   contrast,
     }
-
-
-def measure_triple_source(image_2d, fov_mm, expected_triplet_xy,
-                            roi_mm=4.0):
-    """
-    For 3 capillaries at expected positions, measure each one locally.
-
-    Returns two RMS position-error summaries, which differ by a factor
-    sqrt(2) for isotropic errors and must not be confused:
-
-    ``rms_position_error_component_mm``
-        RMS over the 2*N individual x and y error components. This is what
-        the historical key ``rms_position_error_mm`` has always contained.
-    ``rms_position_error_distance_mm``
-        RMS of the per-source Euclidean displacement
-        ``sqrt(dx**2 + dy**2)``, which is what "RMS position error" usually
-        means in a report.
-    """
-    per_source = [measure_point_source(image_2d, fov_mm, expected_xy=xy,
-                                         roi_mm=roi_mm)
-                  for xy in expected_triplet_xy]
-    pos_errors = []
-    for ps, exp in zip(per_source, expected_triplet_xy):
-        m = ps['peak_xy_mm']
-        pos_errors.append((m[0] - exp[0], m[1] - exp[1]))
-    pos_err_arr = np.asarray(pos_errors, dtype=np.float64)
-
-    # Two different summaries, reported side by side because the name "RMS
-    # position error" is ambiguous and they differ by sqrt(2) for isotropic
-    # errors. State which one you quote.
-    #   component : RMS over all 2*N individual x and y errors
-    #   distance  : RMS of the per-source EUCLIDEAN displacement
-    rms_component = float(np.sqrt(np.mean(pos_err_arr ** 2)))
-    rms_distance = float(np.sqrt(np.mean((pos_err_arr ** 2).sum(axis=1))))
-
-    return {
-        'sources': per_source,
-        'expected_xy': expected_triplet_xy,
-        'position_errors_mm': pos_errors,
-        # Kept under its historical key; it is the COMPONENT-wise RMS.
-        'rms_position_error_mm': rms_component,
-        'rms_position_error_component_mm': rms_component,
-        'rms_position_error_distance_mm': rms_distance,
-    }
-
-
-def print_metrics_report(metrics, label=""):
-    """Print a human-readable report of the computed metrics."""
-    print("\n" + "="*70)
-    print(f"  QUALITY METRICS — {label}")
-    print("="*70)
-
-    if 'fwhm_x_mm' in metrics:
-        m = metrics
-        print(f"  Peak position    : ({m['peak_xy_mm'][0]:+.2f}, "
-              f"{m['peak_xy_mm'][1]:+.2f}) mm")
-        if m.get('expected_xy'):
-            err = (m['peak_xy_mm'][0] - m['expected_xy'][0],
-                   m['peak_xy_mm'][1] - m['expected_xy'][1])
-            print(f"  Position error   : ({err[0]:+.2f}, {err[1]:+.2f}) mm")
-        print(f"  FWHM_x (gauss)   : {m['fwhm_x_mm']:.2f} mm  "
-              f"(bins: {m['fwhm_x_bins_mm']:.2f} mm)")
-        print(f"  FWHM_y (gauss)   : {m['fwhm_y_mm']:.2f} mm  "
-              f"(bins: {m['fwhm_y_bins_mm']:.2f} mm)")
-        print(f"  Amplitude / BG   : {m['fit_amplitude']:.2f} / "
-              f"{m['fit_background']:.2f}")
-        print(f"  Fit residual RMS : {m['fit_residual_rms']:.3f}")
-
-    elif 'sources' in metrics and len(metrics.get('sources', [])) == 2:
-        for i, s in enumerate(metrics['sources']):
-            print(f"\n  --- Source {i+1} (expected at "
-                  f"{s['expected_xy']}) ---")
-            print(f"    peak = ({s['peak_xy_mm'][0]:+.2f}, "
-                  f"{s['peak_xy_mm'][1]:+.2f}) mm  "
-                  f"FWHM=({s['fwhm_x_mm']:.2f},{s['fwhm_y_mm']:.2f}) mm")
-        print(f"\n  Measured separation : {metrics['separation_measured_mm']:.2f} mm")
-        print(f"  Expected separation : {metrics['separation_expected_mm']:.2f} mm")
-        print(f"  Separation error    : {metrics['separation_error_mm']:+.2f} mm")
-        print(f"  Peak-valley contrast: {metrics['peak_valley_contrast']:.3f} "
-              "(1.0 = perfectly resolved sources)")
-
-    elif 'sources' in metrics and len(metrics.get('sources', [])) == 3:
-        for i, (s, e, err) in enumerate(zip(metrics['sources'],
-                                              metrics['expected_xy'],
-                                              metrics['position_errors_mm'])):
-            print(f"\n  --- Capillary {i+1} (expected at ({e[0]:+.1f},{e[1]:+.1f})) ---")
-            print(f"    peak = ({s['peak_xy_mm'][0]:+.2f}, "
-                  f"{s['peak_xy_mm'][1]:+.2f}) mm")
-            print(f"    error = ({err[0]:+.2f}, {err[1]:+.2f}) mm")
-            print(f"    FWHM = ({s['fwhm_x_mm']:.2f}, {s['fwhm_y_mm']:.2f}) mm")
-        print(f"\n  RMS position error (per component) : "
-              f"{metrics['rms_position_error_component_mm']:.2f} mm")
-        print(f"  RMS position error (distance)      : "
-              f"{metrics['rms_position_error_distance_mm']:.2f} mm")
-
-
-def plot_metric_overview(image_2d, fov_mm, metrics, title="",
-                           save_path=None):
-    """Image + profiles + overlay of measured/expected positions."""
-    mm = image_axes(image_2d, fov_mm)
-    ext = [-fov_mm/2, fov_mm/2, -fov_mm/2, fov_mm/2]
-
-    fig, axes = plt.subplots(1, 3, figsize=(18, 5.5))
-
-    axes[0].imshow(image_2d, cmap='gray', origin='lower', extent=ext)
-    axes[0].set_xlabel("x (mm)"); axes[0].set_ylabel("y (mm)")
-    axes[0].set_title(title)
-
-    if 'sources' in metrics:
-        for s, exp in zip(metrics['sources'], metrics.get('expected_xy',
-                          [s.get('expected_xy') for s in metrics['sources']])):
-            if exp:
-                axes[0].plot(exp[0], exp[1], 'g+', ms=14, mew=1.5,
-                              label='expected' if s is metrics['sources'][0] else None)
-            m = s['peak_xy_mm']
-            axes[0].plot(m[0], m[1], 'rx', ms=10, mew=1.5,
-                          label='measured' if s is metrics['sources'][0] else None)
-        axes[0].legend(fontsize=9)
-    elif 'peak_xy_mm' in metrics:
-        if metrics.get('expected_xy'):
-            e = metrics['expected_xy']
-            axes[0].plot(e[0], e[1], 'g+', ms=14, mew=1.5, label='expected')
-        m = metrics['peak_xy_mm']
-        axes[0].plot(m[0], m[1], 'rx', ms=10, mew=1.5, label='measured')
-        axes[0].legend(fontsize=9)
-
-    if 'sources' in metrics:
-        m0 = metrics['sources'][0]['peak_xy_mm']
-    else:
-        m0 = metrics['peak_xy_mm']
-    ix = int(np.argmin(np.abs(mm - m0[0])))
-    iy = int(np.argmin(np.abs(mm - m0[1])))
-    axes[1].plot(mm, image_2d[iy, :], 'b-', lw=1.2)
-    axes[1].axvline(m0[0], c='r', ls='--', lw=0.8)
-    axes[1].set_xlabel("x (mm)"); axes[1].set_ylabel("Intensity")
-    axes[1].set_title(f"Horizontal profile at y={m0[1]:.1f} mm")
-    axes[1].grid(alpha=0.3)
-
-    axes[2].plot(mm, image_2d[:, ix], 'g-', lw=1.2)
-    axes[2].axvline(m0[1], c='r', ls='--', lw=0.8)
-    axes[2].set_xlabel("y (mm)"); axes[2].set_ylabel("Intensity")
-    axes[2].set_title(f"Vertical profile at x={m0[0]:.1f} mm")
-    axes[2].grid(alpha=0.3)
-
-    plt.tight_layout()
-    if save_path:
-        plt.savefig(save_path, dpi=150, bbox_inches='tight')
-    plt.show()

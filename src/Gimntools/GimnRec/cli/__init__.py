@@ -1,5 +1,8 @@
 """Command-line entry points (``reconstruct_petsys``, ``reconstruct_gate``)."""
 
+#: The CLIs have always run 50 MLEM iterations; ``RECON_DEFAULTS["mlem_iters"]`` (100) is the API default.
+CLI_MLEM_ITERS = 50
+
 
 def rays_per_bin_arg(text):
     """argparse type for --rays-per-bin: 'auto' or a positive integer."""
@@ -11,17 +14,16 @@ def rays_per_bin_arg(text):
     return int(text)
 
 
-def add_recon_arguments(p, *, osem_subsets=None):
+def add_recon_arguments(p):
     """Add the options shared by ``reconstruct_gate`` and ``reconstruct_petsys``.
 
-    Defaults come from ``reconstruct.RECON_DEFAULTS``; ``osem_subsets`` overrides the OSEM
-    subset default for a CLI that has always used another value. The 50 MLEM iterations and the
-    128-bin / 0.5-bin FBP radial and angular settings have no ``RECON_DEFAULTS`` entry.
+    Defaults come from ``reconstruct.RECON_DEFAULTS``; a CLI that has always used another
+    value overrides it with ``parser.set_defaults``.
     """
     from Gimntools.GimnRec.reconstruct import RECON_DEFAULTS as D
 
-    p.add_argument("--n-dist-out", type=int, default=128)
-    p.add_argument("--angular-sigma", type=float, default=0.5,
+    p.add_argument("--n-dist-out", type=int, default=D["n_dist_out"])
+    p.add_argument("--angular-sigma", type=float, default=D["angular_sigma"],
                    help="FBP-only angular smoothing sigma; never changes EM counts. 0 disables it.")
     p.add_argument("--n-img", type=int, default=None,
                    help="Reconstruction matrix (n-img x n-img). Defines the "
@@ -50,8 +52,8 @@ def add_recon_arguments(p, *, osem_subsets=None):
     p.add_argument("--methods", default="osem,mlem,fbp",
                    help="Comma-separated list: osem,mlem,fbp.")
     p.add_argument("--osem-iters", type=int, default=D["iters"])
-    p.add_argument("--osem-subsets", type=int, default=osem_subsets or D["subsets"])
-    p.add_argument("--mlem-iters", type=int, default=50)
+    p.add_argument("--osem-subsets", type=int, default=D["subsets"])
+    p.add_argument("--mlem-iters", type=int, default=CLI_MLEM_ITERS)
     p.add_argument("--gauss-every", type=int, default=D["gevery"])
     p.add_argument("--gauss-sigma", type=float, default=D["gsigma"])
     p.add_argument("--use-psf", action="store_true", default=D["use_psf"],

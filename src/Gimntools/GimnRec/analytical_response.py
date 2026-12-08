@@ -16,7 +16,7 @@ from scipy.spatial import cKDTree
 
 from Gimntools import __version__
 from Gimntools.GimnRec.detector_response import (
-    _doi_matrix, depth_quadrature_order, face_quadrature_order, lut_reference_grid,
+    doi_matrix, depth_quadrature_order, face_quadrature_order, lut_reference_grid,
 )
 
 
@@ -37,7 +37,7 @@ def analytical_projection_matrix(recon, angles_deg, settings, acquisition):
     angles = np.asarray(angles_deg, dtype=float)
     if angles.shape != (recon.n_ang,) or not np.isfinite(angles).all():
         raise ValueError("Analytical projection requires a finite angle per sinogram column")
-    matrix = _doi_matrix(recon, angles, settings, acquisition, analytic=True)
+    matrix = doi_matrix(recon, angles, settings, acquisition, analytic=True)
     efficiency = np.asarray(matrix.sum(axis=0)).ravel()
     if not np.isfinite(efficiency).all() or np.any(efficiency > 1):
         raise ValueError("Analytical quadrature exceeds unit probability. Check geometry and increase quadrature orders")

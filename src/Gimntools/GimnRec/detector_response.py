@@ -465,7 +465,7 @@ def depth_quadrature_order(recon, settings, acquisition):
     return _pixel_quadrature_order(effective_span, recon.img_pixel)
 
 
-def _doi_matrix(recon, angles_deg, settings, acquisition, *, analytic=False):
+def doi_matrix(recon, angles_deg, settings, acquisition, *, analytic=False):
     width, mu = settings.face_width_mm, settings.mu_per_mm
     if width is None or not np.isfinite([width, mu]).all() or min(width, mu) <= 0:
         raise ValueError("DOI requires positive finite segment face width and mu (mm^-1)")
@@ -729,7 +729,7 @@ class DetectorResponse:
             from Gimntools.GimnRec.analytical_response import analytical_projection_matrix
             self.doi = analytical_projection_matrix(recon, self.angles, settings, acquisition)
         else:
-            self.doi = _doi_matrix(recon, self.angles, settings, acquisition) if use_doi else None
+            self.doi = doi_matrix(recon, self.angles, settings, acquisition) if use_doi else None
         if use_doi:
             self.metadata["face_order_used"] = face_quadrature_order(recon, settings)
             self.metadata["depth_order_used"] = depth_quadrature_order(recon, settings, acquisition)

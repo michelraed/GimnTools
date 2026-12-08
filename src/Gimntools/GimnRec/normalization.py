@@ -58,6 +58,8 @@ Acknowledged approximations (stated for scientific honesty):
 
 import numpy as np
 
+from Gimntools.GimnRec.detector_response import face_width_mm as detector_face_width_mm, nominal_pairs
+
 __all__ = ["geometric_norm_sinogram", "apply_norm_to_sinogram", "crystal_pair_coverage", "report_coverage"]
 
 
@@ -226,8 +228,6 @@ def crystal_pair_coverage(acquisition, sino_shape, sino_range_mm, face_width_mm=
         When the acquisition does not describe two opposing segmented heads
         with discrete poses (the geometry this enumeration supports).
     """
-    from Gimntools.GimnRec.detector_response import face_width_mm as detector_face_width_mm, nominal_pairs
-
     if not acquisition:
         raise ValueError("Crystal-pair coverage needs the acquisition metadata of a ROOT-built sinogram")
     cfg = acquisition["detector_config"]

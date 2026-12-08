@@ -42,7 +42,11 @@ RECON_DEFAULTS = {
     "fbp_window": "ramp", "fbp_cutoff": 1.0, "fbp_order": 5, "fbp_hard_cut": True,
     "fbp_pad_mode": "pow2", "fbp_pad_factor": 2,
     "fbp_interp": "none", "fbp_interp_factor": 2, "fbp_legacy_scale": False,
+    "n_dist_out": 128, "angular_sigma": 0.5,   # FBP radial rebin (bins) and angular smoothing (bins)
+    "mlem_iters": 100,                    # MLEM iterations (process_file_v2; the CLI uses CLI_MLEM_ITERS)
 }
+#: OSEM subsets of ``process_file_v2`` and ``reconstruct_petsys``; ``RECON_DEFAULTS["subsets"]`` is used elsewhere.
+PETSYS_OSEM_SUBSETS = 5
 
 RESPONSE_MODES = ("Conventional", "Existing radial Gaussian", "DOI-aware", "Spatially variant PSF",
                   "Automatic SV-PSF", "DOI + residual SV response", "Analytical detector response")
@@ -178,7 +182,7 @@ def reconstruct(entry, options=None, *, name="", sweep=None, log=print):
     norm, background = entry.get("norm"), entry.get("background")
     say(f"reconstructing ({method}{', geom-norm' if norm is not None else ''})… (first time compiles Numba)")
 
-    sino_for_r, interp = _fbp_input(entry, opts, say) if method == "fbp" else (sino, ("none", 1))
+    sino_for_r, interp = fbp_input(entry, opts, say) if method == "fbp" else (sino, ("none", 1))
     grid = grid_kwargs(opts, entry["fov_mm"], srange)
     grid.update(dx_cor_mm=entry.get("dx_cor_mm", 0.0), dy_cor_mm=entry.get("dy_cor_mm", 0.0),
                 backend=opts["backend"])
@@ -191,12 +195,12 @@ def reconstruct(entry, options=None, *, name="", sweep=None, log=print):
     psf = response = auto_lut = None
     if method != "fbp":
         psf, response, auto_lut, mode = _detector_response(entry, opts, r, say)
-        norm = _with_coverage(entry, opts, r, response, norm, say)
+        norm = with_coverage(entry, opts, r, response, norm, say)
         _advise_grid(r, srange, say)
 
     extra = {}
     if method == "fbp":
-        volume, extra["fbp"] = _fbp(r, angles, opts, interp, say)
+        volume, extra["fbp"] = fbp(r, angles, opts, interp, say)
         info_tail = _fbp_info(extra["fbp"])
     else:
         floor = _sensitivity_floor(opts, mode, say)
@@ -247,7 +251,7 @@ def reconstruct(entry, options=None, *, name="", sweep=None, log=print):
     return result
 
 
-def _fbp_input(entry, opts, say, *, n_out=None, angular_sigma=0.0):
+def fbp_input(entry, opts, say, *, n_out=None, angular_sigma=0.0):
     """Background-subtracted, normalised and (optionally) radially resampled projections for FBP.
 
     ``n_out`` fixes the resampled bin count (default: ``fbp_interp_factor`` times the measured bins);
@@ -284,7 +288,7 @@ def _fbp_input(entry, opts, say, *, n_out=None, angular_sigma=0.0):
     return data, (kind, factor)
 
 
-def _fbp(r, angles, opts, interp, say):
+def fbp(r, angles, opts, interp, say):
     window, cutoff, order = opts["fbp_window"], float(opts["fbp_cutoff"]), int(opts["fbp_order"])
     hard, legacy_scale = bool(opts["fbp_hard_cut"]), bool(opts["fbp_legacy_scale"])
     pad_mode, pad_factor = opts["fbp_pad_mode"], int(opts["fbp_pad_factor"])
@@ -386,7 +390,7 @@ def _fitted_response(entry, r, settings, acquisition, mode, say):
     return response, auto_lut, mode if fit["used_lut"] else mode + " (analytical projector)"
 
 
-def _with_coverage(entry, opts, r, response, norm, say):
+def with_coverage(entry, opts, r, response, norm, say):
     """``norm`` with the crystal-pair coverage folded in, so unreached bins are unmeasured."""
     if response is not None or not opts["model_coverage"]:
         return norm
